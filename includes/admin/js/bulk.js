@@ -240,19 +240,26 @@
 	}
 
 	function reset() {
-		if (!window.confirm(strings.confirm)) {
-			return;
-		}
-
-		post('wzio_bulk_reset', {})
-			.then(function (stats) {
-				renderStats(stats);
-				startedWith = 0;
-				status(strings.paused);
-			})
-			.catch(function (error) {
-				status(error.message || strings.error);
-			});
+		if (!window.wzDialogV1 || !window.wzDialogV1.confirm) return;
+		window.wzDialogV1.confirm({
+			title: strings.confirmTitle,
+			message: strings.confirm,
+			confirmLabel: strings.confirmLabel,
+			cancelLabel: strings.cancelLabel,
+			destructive: true,
+			returnFocusTo: els.reset
+		}).then(function (confirmed) {
+			if (!confirmed) return;
+			post('wzio_bulk_reset', {})
+				.then(function (stats) {
+					renderStats(stats);
+					startedWith = 0;
+					status(strings.paused);
+				})
+				.catch(function (error) {
+					status(error.message || strings.error);
+				});
+		});
 	}
 
 	document.addEventListener('DOMContentLoaded', function () {

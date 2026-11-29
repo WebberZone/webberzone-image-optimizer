@@ -133,6 +133,12 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 == Changelog ==
 
+= 1.3.5 =
+
+**Changed**
+
+* Bulk image reset confirmations now use accessible dialogs.
+
 = 1.3.4 =
 
 Release date: 26 November 2026
