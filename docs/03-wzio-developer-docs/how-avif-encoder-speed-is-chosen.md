@@ -42,7 +42,7 @@ Measured over a 57-image corpus of photographs, UI screenshots and transparent g
 
 Each step halves the CPU. Below speed 7 the file grows about 1.5% per step; at speed 8 it grows 3.8%, and at speed 9 nearly 9%. Speed 7 is where the returns stop being worth paying for.
 
-The previous mapping, `6 - effort`, put the default at speed 2. On the same corpus that cost 10,654 ms/MP for 0.0514 bytes/px: roughly **70 times the CPU of speed 7 for 5% smaller files**.
+The previous mapping, `6 - effort`, put the default at speed 2. On the same corpus that cost 10,654 ms/MP for 0.0514 bytes/px: roughly **34 times the CPU of speed 7 for 5% smaller files**.
 
 ## Why not speed 8
 
