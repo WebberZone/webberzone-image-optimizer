@@ -1,7 +1,7 @@
 === WebberZone Image Optimizer – WebP & AVIF Converter, Compress Images ===
 Tags: webp, avif, image optimization, compress images, optimize images
 Contributors: webberzone, ajay
-Donate link: https://wzn.io/donate-wz
+Donate link: https://webberzone.com/go/donate-wz
 Stable tag: 1.3.4
 Requires at least: 6.6
 Tested up to: 7.2
