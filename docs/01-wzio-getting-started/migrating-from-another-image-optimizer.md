@@ -25,16 +25,16 @@ If the naming does not match, the existing copies are invisible to this plugin a
 
 ## Matching the naming
 
-Set **Optimized file naming** on the General tab to the convention your old plugin used: see [Image Optimizer Settings](https://webberzone.com/support/knowledgebase/image-optimizer-settings/). The plugin does not detect this for you.
+Before deactivating the old plugin, check how it named an existing optimized copy: look in your uploads folder for `photo.jpg.webp` (Append) or `photo.webp` (Replace). Then go to **Media → Image Optimizer → General → Optimized file naming** and choose **Append** for `photo.jpg.webp` or **Replace** for `photo.webp`. See [Image Optimizer Settings](https://webberzone.com/support/knowledgebase/image-optimizer-settings/). The plugin does not detect this or prompt you to switch, so a mismatch goes unnoticed.
 
-Switching to Replace carries a caveat: if a folder ever holds both `photo.jpg` and `photo.png`, their optimized copies collide on a single `photo.webp`. It can also collide with an image you exported yourself, such as a `photo.webp` or `photo.avif` next to `photo.jpg` or `photo.webp`. The plugin compares dimensions and leaves a file alone when they differ, but a same-sized file is treated as a copy and can be replaced, so use Replace only when you know the files in `uploads` were made by the old plugin.
+Replace carries a caveat: if a folder ever holds both `photo.jpg` and `photo.png`, their optimized copies share a single `photo.webp`. Version 1.3.4 stops removing, restoring or converting one image from deleting or overwriting the other's file, but the names still overlap. It can also collide with an image you exported yourself, such as a `photo.webp` or `photo.avif` next to `photo.jpg` or `photo.webp`. The plugin compares dimensions and leaves a file alone when they differ, but a same-sized file is treated as a copy and can be replaced, so use Replace only when you know the files in `uploads` were made by the old plugin.
 
 ## The order to do it in
 
 Do this before deactivating the old plugin, not after. While the old plugin is active it is still serving its own files through its own rewriting. The moment it is switched off, delivery falls to this plugin, and a naming mismatch at that point means an unoptimized site until you notice.
 
 1. Install and activate WebberZone Image Optimizer.
-2. Set **Optimized file naming** to match the old plugin.
+2. Check how the old plugin named its optimized copies, then set **Optimized file naming** under **Media → Image Optimizer → General** to match.
 3. Check a few pages on the front end and confirm the `<picture>` element is pointing at the existing WebP files.
 4. Deactivate the old plugin.
 5. Remove any server rules it installed.
