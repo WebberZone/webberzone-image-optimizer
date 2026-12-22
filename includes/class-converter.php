@@ -170,14 +170,14 @@ class Converter {
 	 * @return array|\WP_Error Processing result.
 	 */
 	private static function convert_attachment_locked( int $attachment_id, array $overrides = array(), ?array $meta = null ) {
-		if ( ! self::is_convertible_attachment( $attachment_id ) ) {
+		$args = self::get_args( $overrides );
+		if ( ! self::is_convertible_attachment( $attachment_id, $args['formats'] ) ) {
 			return new \WP_Error(
 				'wzio_not_convertible',
 				__( 'This attachment is not an image the plugin can convert.', 'webberzone-image-optimizer' )
 			);
 		}
 
-		$args                  = self::get_args( $overrides );
 		$args['attachment_id'] = $attachment_id;
 		$files                 = self::get_attachment_files( $attachment_id, $meta );
 
@@ -328,14 +328,14 @@ class Converter {
 	 * @return array|\WP_Error Processing result.
 	 */
 	private static function convert_next_file_locked( int $attachment_id, array $overrides = array() ) {
-		if ( ! self::is_convertible_attachment( $attachment_id ) ) {
+		$args = self::get_args( $overrides );
+		if ( ! self::is_convertible_attachment( $attachment_id, $args['formats'] ) ) {
 			return new \WP_Error(
 				'wzio_not_convertible',
 				__( 'This attachment is not an image the plugin can convert.', 'webberzone-image-optimizer' )
 			);
 		}
 
-		$args                  = self::get_args( $overrides );
 		$args['attachment_id'] = $attachment_id;
 		$files                 = self::get_attachment_files( $attachment_id );
 
@@ -1146,19 +1146,38 @@ class Converter {
 	}
 
 	/**
+	 * Get source types with an available output format.
+	 *
+	 * @since 1.3.5
+	 *
+	 * @param string[]|null $formats Effective output formats.
+	 * @return string[] Source MIME types.
+	 */
+	public static function source_mime_types( ?array $formats = null ): array {
+		$formats = $formats ?? self::get_args()['formats'];
+
+		return in_array( 'avif', $formats, true ) ? Helpers::SOURCE_MIME_TYPES : array_values( array_diff( Helpers::SOURCE_MIME_TYPES, array( 'image/webp' ) ) );
+	}
+
+	/**
 	 * Whether an attachment is an image the plugin can convert.
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param  int $attachment_id Attachment ID.
+	 * @param  int           $attachment_id Attachment ID.
+	 * @param string[]|null $formats Effective output formats.
 	 * @return bool True when convertible.
 	 */
-	public static function is_convertible_attachment( int $attachment_id ): bool {
+	public static function is_convertible_attachment( int $attachment_id, ?array $formats = null ): bool {
 		if ( $attachment_id < 1 || 'attachment' !== get_post_type( $attachment_id ) ) {
 			return false;
 		}
 
 		$mime = get_post_mime_type( $attachment_id );
+
+		if ( 'image/webp' === $mime ) {
+			return in_array( $mime, self::source_mime_types( $formats ), true );
+		}
 
 		return is_string( $mime ) && in_array( $mime, Helpers::SOURCE_MIME_TYPES, true );
 	}

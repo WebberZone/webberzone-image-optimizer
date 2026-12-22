@@ -296,7 +296,7 @@ class Media_Library {
 			return $where;
 		}
 
-		$mimes             = Helpers::SOURCE_MIME_TYPES;
+		$mimes             = 'unoptimized' === $status ? Converter::source_mime_types() : Helpers::SOURCE_MIME_TYPES;
 		$mime_placeholders = implode( ',', array_fill( 0, count( $mimes ), '%s' ) );
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
@@ -379,12 +379,24 @@ class Media_Library {
 
 		$post_id = (int) $post_id;
 
-		if ( ! Converter::is_convertible_attachment( $post_id ) ) {
+		if ( ! self::can_show_summary( $post_id ) ) {
 			echo '<span aria-hidden="true">&#8212;</span><span class="screen-reader-text">' . esc_html__( 'Not an image that can be optimized', 'webberzone-image-optimizer' ) . '</span>';
 			return;
 		}
 
 		self::render_summary( $post_id );
+	}
+
+	/**
+	 * Keep prior results visible after the output formats change.
+	 *
+	 * @since 1.3.5
+	 *
+	 * @param int $id Attachment ID.
+	 * @return bool Whether to display a summary.
+	 */
+	private static function can_show_summary( int $id ): bool {
+		return Converter::is_convertible_attachment( $id ) || ( 'image/webp' === get_post_mime_type( $id ) && ! empty( Attachment_Meta::get( $id )['files'] ) );
 	}
 
 	/**
@@ -418,7 +430,22 @@ class Media_Library {
 			} elseif ( Queue::PENDING === $status || Queue::PROCESSING === $status ) {
 				esc_html_e( 'Queued', 'webberzone-image-optimizer' );
 			} elseif ( ! empty( $record['files'] ) ) {
-				esc_html_e( 'Original kept: no copy came out smaller', 'webberzone-image-optimizer' );
+				$reasons = array();
+				foreach ( $record['files'] as $file ) {
+					foreach ( Helpers::get_formats() as $format ) {
+						if ( isset( $file[ $format ] ) ) {
+							$reasons[ $file[ $format ]['skip'] ?? 'error' ] = true;
+						}
+					}
+				}
+
+				if ( array( 'source' ) === array_keys( $reasons ) ) {
+					esc_html_e( 'Original kept: already in WebP format', 'webberzone-image-optimizer' );
+				} elseif ( isset( $reasons['larger'] ) ) {
+					esc_html_e( 'Original kept: minimum saving not met', 'webberzone-image-optimizer' );
+				} else {
+					esc_html_e( 'Original kept', 'webberzone-image-optimizer' );
+				}
 			} else {
 				esc_html_e( 'Not yet optimized', 'webberzone-image-optimizer' );
 			}
@@ -619,7 +646,7 @@ class Media_Library {
 						<?php
 						printf(
 							/* translators: %s: human-readable time difference, such as "7 minutes". */
-							esc_html__( 'Last optimized %s ago.', 'webberzone-image-optimizer' ),
+							esc_html__( 'Last checked %s ago.', 'webberzone-image-optimizer' ),
 							esc_html( human_time_diff( (int) $record['updated'] ) )
 						);
 						?>
@@ -782,16 +809,18 @@ class Media_Library {
 	 * @return array<string, string> Actions.
 	 */
 	public function add_row_actions( $actions, $post ) {
-		if ( ! current_user_can( 'edit_post', $post->ID ) || ! Converter::is_convertible_attachment( (int) $post->ID ) ) {
+		if ( ! current_user_can( 'edit_post', $post->ID ) || ! self::can_show_summary( (int) $post->ID ) ) {
 			return $actions;
 		}
 
-		$actions['wzio_optimize'] = sprintf(
-			'<a href="%s" class="wzio-optimize-attachment" data-id="%d">%s</a>',
-			esc_url( self::get_action_url( 'wzio_optimize_attachment', (int) $post->ID ) ),
-			(int) $post->ID,
-			esc_html__( 'Optimize', 'webberzone-image-optimizer' )
-		);
+		if ( Converter::is_convertible_attachment( (int) $post->ID ) ) {
+			$actions['wzio_optimize'] = sprintf(
+				'<a href="%s" class="wzio-optimize-attachment" data-id="%d">%s</a>',
+				esc_url( self::get_action_url( 'wzio_optimize_attachment', (int) $post->ID ) ),
+				(int) $post->ID,
+				esc_html__( 'Optimize', 'webberzone-image-optimizer' )
+			);
+		}
 
 		if ( Original_Backups::get( (int) $post->ID ) ) {
 			$actions['wzio_restore_originals'] = sprintf( '<a href="%s">%s</a>', esc_url( self::get_action_url( 'wzio_restore_originals', (int) $post->ID ) ), esc_html__( 'Restore originals', 'webberzone-image-optimizer' ) );
@@ -802,7 +831,7 @@ class Media_Library {
 			$actions['wzio_retry'] = self::get_retry_link( (int) $post->ID );
 		}
 
-		if ( ! empty( $record['files'] ) ) {
+		if ( Attachment_Meta::summarise( $record )['files'] ) {
 			$actions['wzio_restore'] = sprintf(
 				'<a href="%s" class="submitdelete">%s</a>',
 				esc_url( self::get_action_url( 'wzio_restore_attachment', (int) $post->ID ) ),
@@ -863,7 +892,7 @@ class Media_Library {
 		foreach ( $post_ids as $post_id ) {
 			$post_id = (int) $post_id;
 
-			if ( ! current_user_can( 'edit_post', $post_id ) || ! Converter::is_convertible_attachment( $post_id ) ) {
+			if ( ! current_user_can( 'edit_post', $post_id ) || ! Converter::is_convertible_attachment( $post_id, Helpers::get_formats() ) ) {
 				continue;
 			}
 
@@ -889,40 +918,19 @@ class Media_Library {
 	public function render_submitbox( $post ): void {
 		$attachment_id = (int) $post->ID;
 
-		if ( ! Converter::is_convertible_attachment( $attachment_id ) ) {
+		if ( ! self::can_show_summary( $attachment_id ) ) {
 			return;
 		}
-
-		$record = Attachment_Meta::get( $attachment_id );
 
 		echo '<div class="misc-pub-section misc-pub-wzio">';
 		echo '<strong>' . esc_html__( 'Image optimization', 'webberzone-image-optimizer' ) . '</strong><br />';
 
 		self::render_summary( $attachment_id );
 
-		echo '<p class="wzio-submitbox-actions">';
-		if ( Original_Backups::get( $attachment_id ) && current_user_can( 'edit_post', $attachment_id ) ) {
-			printf( '<a href="%s">%s</a> | ', esc_url( self::get_action_url( 'wzio_restore_originals', $attachment_id ) ), esc_html__( 'Restore originals', 'webberzone-image-optimizer' ) );
+		$actions = $this->add_row_actions( array(), $post );
+		if ( $actions ) {
+			echo '<p class="wzio-submitbox-actions">' . wp_kses_post( implode( ' | ', $actions ) ) . '</p>';
 		}
-		printf(
-			'<a href="%s" class="wzio-optimize-attachment" data-id="%d">%s</a>',
-			esc_url( self::get_action_url( 'wzio_optimize_attachment', $attachment_id ) ),
-			(int) $attachment_id,
-			esc_html__( 'Optimize', 'webberzone-image-optimizer' )
-		);
-
-		if ( self::can_retry( $attachment_id, $record ) ) {
-			echo ' | ' . self::get_retry_link( $attachment_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		}
-
-		if ( ! empty( $record['files'] ) ) {
-			printf(
-				' | <a href="%s" class="submitdelete">%s</a>',
-				esc_url( self::get_action_url( 'wzio_restore_attachment', $attachment_id ) ),
-				esc_html__( 'Delete optimized copies', 'webberzone-image-optimizer' )
-			);
-		}
-		echo '</p>';
 
 		echo '</div>';
 	}
@@ -937,7 +945,7 @@ class Media_Library {
 	 * @return bool True when a retry is offered.
 	 */
 	private static function can_retry( int $attachment_id, array $record ): bool {
-		return Attachment_Meta::count_retryable( $record ) > 0 || Queue::FAILED === Queue::get_status( $attachment_id );
+		return Converter::is_convertible_attachment( $attachment_id ) && ( Attachment_Meta::count_retryable( $record ) > 0 || Queue::FAILED === Queue::get_status( $attachment_id ) );
 	}
 
 	/**
@@ -992,7 +1000,8 @@ class Media_Library {
 
 		check_admin_referer( $action . '_' . $attachment_id );
 
-		if ( ! current_user_can( 'edit_post', $attachment_id ) || ! Converter::is_convertible_attachment( $attachment_id ) ) {
+		$formats = in_array( $action, array( 'wzio_restore_attachment', 'wzio_restore_originals' ), true ) ? Helpers::get_formats() : null;
+		if ( ! current_user_can( 'edit_post', $attachment_id ) || ! Converter::is_convertible_attachment( $attachment_id, $formats ) ) {
 			wp_die( esc_html__( 'You do not have permission to optimize this image.', 'webberzone-image-optimizer' ) );
 		}
 

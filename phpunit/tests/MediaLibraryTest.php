@@ -6,6 +6,7 @@
  */
 
 use WebberZone\Image_Optimizer\Admin\Media_Library;
+use WebberZone\Image_Optimizer\Attachment_Meta;
 use WebberZone\Image_Optimizer\Database;
 use WebberZone\Image_Optimizer\Queue;
 
@@ -99,6 +100,13 @@ class MediaLibraryTest extends WP_UnitTestCase {
 	 */
 	public function test_status_filters_return_exact_attachment_ids() {
 		$attachments = $this->seed_attachments();
+		$webp        = $this->create_attachment( 'original.webp', 'image/webp' );
+		$webp_only   = static function () {
+			return 'webp';
+		};
+		add_filter( 'wzio_get_option_formats', $webp_only );
+		$this->assertSame( 0, Queue::add( array( $webp ), true ) );
+		$this->assertSame( 0, Queue::get_id( $webp ) );
 
 		$this->assertSame(
 			array( $attachments['optimized'] ),
@@ -116,6 +124,14 @@ class MediaLibraryTest extends WP_UnitTestCase {
 			array( $attachments['failed'] ),
 			$this->get_filtered_attachment_ids( 'failed' )
 		);
+
+		Attachment_Meta::set( $webp, array( 'files' => array( 'original.webp' => array( 'size' => 100, 'webp' => Attachment_Meta::skipped_entry( 'source' ) ) ) ) );
+		ob_start();
+		$this->media_library->render_submitbox( get_post( $webp ) );
+		$html = ob_get_clean();
+		remove_filter( 'wzio_get_option_formats', $webp_only );
+		$this->assertStringContainsString( 'Original kept: already in WebP format', $html );
+		$this->assertStringNotContainsString( 'Delete optimized copies', $html );
 	}
 
 	/**

@@ -139,6 +139,10 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 * Bulk image reset confirmations now use accessible dialogs.
 
+**Fixed**
+
+* WebP images were queued or processed even when AVIF was disabled. The Media Library now explains that the original was already in WebP format.
+
 = 1.3.4 =
 
 Release date: 26 November 2026

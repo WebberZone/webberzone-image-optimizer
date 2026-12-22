@@ -89,6 +89,11 @@ class Queue {
 			return 0;
 		}
 
+		$attachment_ids = self::filter_sources( $attachment_ids );
+		if ( ! $attachment_ids ) {
+			return 0;
+		}
+
 		$mode  = $reencode ? 1 : ( $outdated ? 2 : 0 );
 		$table = Database::get_table();
 		$now   = current_time( 'mysql' );
@@ -120,6 +125,28 @@ class Queue {
 		self::flush_counts();
 
 		return false === $result ? 0 : (int) $result;
+	}
+
+	/**
+	 * Exclude WebP sources in one query before queueing or resetting retry data.
+	 *
+	 * @since 1.3.5
+	 *
+	 * @param int[] $ids Attachment IDs.
+	 * @return int[] Eligible IDs.
+	 */
+	public static function filter_sources( array $ids ): array {
+		global $wpdb;
+
+		if ( ! $ids || in_array( 'image/webp', Converter::source_mime_types(), true ) ) {
+			return $ids;
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+		$excluded = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_mime_type = 'image/webp' AND ID IN ({$placeholders})", $ids ) );
+
+		return array_values( array_diff( $ids, $excluded ) );
 	}
 
 	/**

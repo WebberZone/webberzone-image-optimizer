@@ -142,7 +142,16 @@ class CLI {
 
 		$ids = array_map( 'intval', $args );
 
-		if ( empty( $ids ) && $outdated ) {
+		if ( $ids && ! in_array( 'image/webp', Converter::source_mime_types( Converter::get_args( $overrides )['formats'] ), true ) ) {
+			$ids = array_filter(
+				$ids,
+				static function ( $id ) {
+					return 'image/webp' !== get_post_mime_type( $id );
+				}
+			);
+		}
+
+		if ( empty( $args ) && $outdated ) {
 			$after_id = 0;
 
 			do {
@@ -150,13 +159,13 @@ class CLI {
 				$ids      = array_merge( $ids, $page['ids'] );
 				$after_id = $page['last'];
 			} while ( ! $page['exhausted'] );
-		} elseif ( empty( $ids ) ) {
+		} elseif ( empty( $args ) ) {
 			$ids      = array();
 			$after_id = 0;
 			$found    = 0;
 
 			do {
-				$page  = Scanner::get_candidate_ids( 500, $after_id, ! $force );
+				$page  = Scanner::get_candidate_ids( 500, $after_id, ! $force, $overrides );
 				$found = count( $page );
 
 				if ( 0 === $found ) {

@@ -518,6 +518,9 @@ class ConverterTest extends WP_UnitTestCase
         $id = $this->create_attachment();
 
         $this->assertTrue(Converter::is_convertible_attachment($id));
+        $webp = self::factory()->attachment->create(array( 'post_mime_type' => 'image/webp' ));
+        $this->assertFalse(Converter::is_convertible_attachment($webp, array( 'webp' )));
+        $this->assertTrue(Converter::is_convertible_attachment($webp, array( 'avif' )));
         $this->assertFalse(Converter::is_convertible_attachment(0));
         $this->assertFalse(Converter::is_convertible_attachment(self::factory()->post->create()));
     }

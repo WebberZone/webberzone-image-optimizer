@@ -62,13 +62,14 @@ class Scanner {
 	public static function count_candidates(): int {
 		global $wpdb;
 
-		$cached = get_transient( 'wzio_count_candidates' );
+		$mimes  = Converter::source_mime_types();
+		$key    = 'wzio_count_candidates' . ( in_array( 'image/webp', $mimes, true ) ? '_avif' : '_webp' );
+		$cached = get_transient( $key );
 
 		if ( false !== $cached ) {
 			return (int) $cached;
 		}
 
-		$mimes        = Helpers::SOURCE_MIME_TYPES;
 		$placeholders = implode( ',', array_fill( 0, count( $mimes ), '%s' ) );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
@@ -80,7 +81,7 @@ class Scanner {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-		set_transient( 'wzio_count_candidates', $count, self::CANDIDATE_TTL );
+		set_transient( $key, $count, self::CANDIDATE_TTL );
 
 		return $count;
 	}
@@ -95,13 +96,14 @@ class Scanner {
 	public static function count_optimized(): int {
 		global $wpdb;
 
-		$cached = get_transient( 'wzio_count_optimized' );
+		$mimes  = Converter::source_mime_types();
+		$key    = 'wzio_count_optimized' . ( in_array( 'image/webp', $mimes, true ) ? '_avif' : '_webp' );
+		$cached = get_transient( $key );
 
 		if ( false !== $cached ) {
 			return (int) $cached;
 		}
 
-		$mimes        = Helpers::SOURCE_MIME_TYPES;
 		$placeholders = implode( ',', array_fill( 0, count( $mimes ), '%s' ) );
 
 		// Join posts so records left behind by deleted attachments cannot push the count past the candidate count.
@@ -117,7 +119,7 @@ class Scanner {
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		// Not invalidated per conversion: that would uncache it exactly during a bulk run.
-		set_transient( 'wzio_count_optimized', $count, self::OPTIMIZED_TTL );
+		set_transient( $key, $count, self::OPTIMIZED_TTL );
 
 		return $count;
 	}
@@ -236,8 +238,10 @@ class Scanner {
 	 * @return void
 	 */
 	public static function flush_counts(): void {
-		delete_transient( 'wzio_count_candidates' );
-		delete_transient( 'wzio_count_optimized' );
+		delete_transient( 'wzio_count_candidates_avif' );
+		delete_transient( 'wzio_count_candidates_webp' );
+		delete_transient( 'wzio_count_optimized_avif' );
+		delete_transient( 'wzio_count_optimized_webp' );
 		delete_transient( 'wzio_byte_totals' );
 	}
 
@@ -316,6 +320,7 @@ class Scanner {
 
 		$ids = array_map( 'intval', (array) $ids );
 
+		$ids = Queue::filter_sources( $ids );
 		if ( empty( $ids ) ) {
 			return 0;
 		}
@@ -349,6 +354,7 @@ class Scanner {
 
 		$ids = array_values( array_unique( array_merge( array_map( 'intval', (array) $ids ), Queue::get_failed_ids() ) ) );
 
+		$ids = Queue::filter_sources( $ids );
 		if ( empty( $ids ) ) {
 			return 0;
 		}
@@ -369,15 +375,16 @@ class Scanner {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param int  $limit          Maximum IDs to return.
-	 * @param int  $after_id       Only return IDs greater than this.
-	 * @param bool $only_unhandled Whether to skip attachments that already have a record.
+	 * @param int   $limit          Maximum IDs to return.
+	 * @param int   $after_id       Only return IDs greater than this.
+	 * @param bool  $only_unhandled Whether to skip attachments that already have a record.
+	 * @param array $overrides Conversion overrides.
 	 * @return array<int, int> Attachment IDs, ascending.
 	 */
-	public static function get_candidate_ids( int $limit = 500, int $after_id = 0, bool $only_unhandled = true ): array {
+	public static function get_candidate_ids( int $limit = 500, int $after_id = 0, bool $only_unhandled = true, array $overrides = array() ): array {
 		global $wpdb;
 
-		$mimes        = Helpers::SOURCE_MIME_TYPES;
+		$mimes        = Converter::source_mime_types( Converter::get_args( $overrides )['formats'] );
 		$placeholders = implode( ',', array_fill( 0, count( $mimes ), '%s' ) );
 
 		$join  = '';
@@ -449,13 +456,14 @@ class Scanner {
 
 		update_meta_cache( 'post', wp_list_pluck( $rows, 'post_id' ) );
 
-		$args = Converter::get_args( $overrides );
-		$ids  = array();
+		$args  = Converter::get_args( $overrides );
+		$mimes = Converter::source_mime_types( $args['formats'] );
+		$ids   = array();
 
 		foreach ( $rows as $row ) {
 			$id = (int) $row->post_id;
 
-			if ( Attachment_Meta::is_outdated( Attachment_Meta::get( $id ), $args, (string) $row->post_mime_type ) ) {
+			if ( in_array( $row->post_mime_type, $mimes, true ) && Attachment_Meta::is_outdated( Attachment_Meta::get( $id ), $args, (string) $row->post_mime_type ) ) {
 				$ids[] = $id;
 			}
 		}
