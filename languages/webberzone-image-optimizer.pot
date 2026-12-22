@@ -2,42 +2,42 @@
 # This file is distributed under the GPL-2.0+.
 msgid ""
 msgstr ""
-"Project-Id-Version: WebberZone Image Optimizer 1.3.4\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/webberzone-image-optimizer\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-26T02:41:21+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-22T09:05:43+00:00\n"
+"Project-Id-Version: WebberZone Image Optimizer 1.3.5\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/webberzone-image-optimizer\n"
 "X-Domain: webberzone-image-optimizer\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: webberzone-image-optimizer.php
+#: webberzone-image-optimizer.php:14
 #: includes/admin/class-admin.php:96
 #: includes/class-site-health.php:287
 msgid "WebberZone Image Optimizer"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: webberzone-image-optimizer.php
+#: webberzone-image-optimizer.php:15
 msgid "https://webberzone.com/plugins/webberzone-image-optimizer/"
 msgstr ""
 
 #. Description of the plugin
-#: webberzone-image-optimizer.php
+#: webberzone-image-optimizer.php:16
 msgid "Convert your media library to WebP and AVIF, and serve the best format each browser supports."
 msgstr ""
 
 #. Author of the plugin
-#: webberzone-image-optimizer.php
+#: webberzone-image-optimizer.php:18
 msgid "WebberZone"
 msgstr ""
 
 #. Author URI of the plugin
-#: webberzone-image-optimizer.php
+#: webberzone-image-optimizer.php:19
 msgid "https://webberzone.com/"
 msgstr ""
 
@@ -59,19 +59,19 @@ msgstr ""
 
 #: includes/admin/class-admin.php:102
 #: includes/admin/class-settings.php:282
-#: includes/admin/class-settings.php:912
+#: includes/admin/class-settings.php:915
 msgid "Settings"
 msgstr ""
 
 #: includes/admin/class-admin.php:108
 #: includes/admin/class-bulk-page.php:74
-#: includes/admin/class-settings.php:913
+#: includes/admin/class-settings.php:916
 msgid "Bulk Optimize"
 msgstr ""
 
 #: includes/admin/class-admin.php:114
-#: includes/admin/class-settings.php:853
-#: includes/admin/class-settings.php:931
+#: includes/admin/class-settings.php:856
+#: includes/admin/class-settings.php:934
 #: includes/admin/sidebar.php:32
 msgid "Support"
 msgstr ""
@@ -81,188 +81,197 @@ msgid "More Plugins"
 msgstr ""
 
 #: includes/admin/class-bulk-page.php:73
-#: includes/admin/class-bulk-page.php:164
+#: includes/admin/class-bulk-page.php:169
 msgid "Bulk Optimize Images"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:122
+#: includes/admin/class-bulk-page.php:124
 msgid "Building the queue…"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:123
+#: includes/admin/class-bulk-page.php:125
 msgid "Optimizing…"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:124
+#: includes/admin/class-bulk-page.php:126
 msgid "Paused. Nothing is lost — press Start to carry on."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:125
+#: includes/admin/class-bulk-page.php:127
 msgid "All done."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:126
+#: includes/admin/class-bulk-page.php:128
 msgid "Every image is already optimized."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:127
+#: includes/admin/class-bulk-page.php:129
 msgid "Something went wrong. The queue is intact; try again."
 msgstr ""
 
 #. translators: %s: HTTP status code.
-#: includes/admin/class-bulk-page.php:129
+#: includes/admin/class-bulk-page.php:131
 #, php-format
 msgid "The server returned an error page instead of a result (HTTP %s), usually because PHP ran out of memory or time on a large image. The queue is intact."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:130
+#: includes/admin/class-bulk-page.php:132
 msgid "The server could not be reached. The queue is intact."
 msgstr ""
 
 #. translators: 1: retry number, 2: maximum retries.
-#: includes/admin/class-bulk-page.php:132
+#: includes/admin/class-bulk-page.php:134
 #, php-format
 msgid "Retrying (%1$d of %2$d)…"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:133
+#: includes/admin/class-bulk-page.php:135
 msgid "Another process is working through the queue. Waiting…"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:134
+#: includes/admin/class-bulk-page.php:136
 msgid "Clear the queue? Images already optimized stay optimized."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:135
+#: includes/admin/class-bulk-page.php:137
+msgid "Clear the optimization queue?"
+msgstr ""
+
+#: includes/admin/class-bulk-page.php:138
+#: includes/admin/class-bulk-page.php:258
+msgid "Clear queue"
+msgstr ""
+
+#: includes/admin/class-bulk-page.php:139
+msgid "Cancel"
+msgstr ""
+
+#: includes/admin/class-bulk-page.php:140
 msgid "remaining"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:136
+#: includes/admin/class-bulk-page.php:141
 msgid "saved"
 msgstr ""
 
 #. translators: 1: original total size, 2: percentage saved.
-#: includes/admin/class-bulk-page.php:138
+#: includes/admin/class-bulk-page.php:143
 #, php-format
 msgid "Bandwidth saved of %1$s originally (%2$s%)"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:153
-#: includes/admin/class-bulk-page.php:396
+#: includes/admin/class-bulk-page.php:158
+#: includes/admin/class-bulk-page.php:401
 msgid "You do not have permission to optimize images."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:170
+#: includes/admin/class-bulk-page.php:175
 msgid "This server cannot encode WebP or AVIF. Ask your host to enable the Imagick extension, or GD compiled with WebP support."
 msgstr ""
 
 #. translators: %s: settings page URL.
-#: includes/admin/class-bulk-page.php:178
+#: includes/admin/class-bulk-page.php:183
 #, php-format
 msgid "No output formats are selected, so there is nothing to generate. <a href=\"%s\">Choose a format</a> first."
 msgstr ""
 
 #. translators: %s: comma separated list of formats.
-#: includes/admin/class-bulk-page.php:190
+#: includes/admin/class-bulk-page.php:195
 #, php-format
 msgid "Generating: %s. Modern copies are written alongside the source. Optional original compression keeps a restorable backup."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:191
+#: includes/admin/class-bulk-page.php:196
 msgid "nothing"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:199
+#: includes/admin/class-bulk-page.php:204
 msgid "Original bytes saved"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:203
+#: includes/admin/class-bulk-page.php:208
 msgid "Backups occupy"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:207
+#: includes/admin/class-bulk-page.php:212
 msgid "Main images resized"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:211
+#: includes/admin/class-bulk-page.php:216
 msgid "Images in the library"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:215
+#: includes/admin/class-bulk-page.php:220
 msgid "Already optimized"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:219
+#: includes/admin/class-bulk-page.php:224
 msgid "Waiting in the queue"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:223
+#: includes/admin/class-bulk-page.php:228
 msgid "Optimized copies occupy"
 msgstr ""
 
 #. translators: 1: original total size, 2: percentage saved.
-#: includes/admin/class-bulk-page.php:233
+#: includes/admin/class-bulk-page.php:238
 #, php-format
 msgid "Bandwidth saved of %1$s originally (%2$s%%)"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:238
+#: includes/admin/class-bulk-page.php:243
 msgid "Bandwidth saved"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:251
+#: includes/admin/class-bulk-page.php:256
 msgid "Start optimizing"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:252
+#: includes/admin/class-bulk-page.php:257
 msgid "Pause"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:253
-msgid "Clear queue"
-msgstr ""
-
-#: includes/admin/class-bulk-page.php:256
+#: includes/admin/class-bulk-page.php:261
 msgid "Re-optimize images that are already done"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:260
+#: includes/admin/class-bulk-page.php:265
 msgid "Regenerate only images made with older settings"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:264
+#: includes/admin/class-bulk-page.php:269
 msgid "Retry skipped and failed images"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:270
+#: includes/admin/class-bulk-page.php:275
 msgid "Images that could not be optimized"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:274
+#: includes/admin/class-bulk-page.php:279
 msgid "Image"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:275
+#: includes/admin/class-bulk-page.php:280
 msgid "Reason"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:312
+#: includes/admin/class-bulk-page.php:317
 #: includes/class-site-health.php:159
 msgid "Page-load cron is switched off by DISABLE_WP_CRON, and nothing else has run the queue since it was last checked."
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:314
+#: includes/admin/class-bulk-page.php:319
 #: includes/class-site-health.php:160
 msgid "The queue has not moved since it was last checked, so WP-Cron or the loopback request it depends on may not be working."
 msgstr ""
 
 #. translators: 1: WP-CLI command, 2: example system cron entry.
-#: includes/admin/class-bulk-page.php:319
+#: includes/admin/class-bulk-page.php:324
 #, php-format
 msgid "Run %1$s to process the queue now. For ongoing processing, add a system cron entry such as %2$s"
 msgstr ""
 
-#: includes/admin/class-bulk-page.php:326
+#: includes/admin/class-bulk-page.php:331
 msgid "Queued images are not being optimized in the background."
 msgstr ""
 
@@ -342,7 +351,7 @@ msgid "All optimization statuses"
 msgstr ""
 
 #: includes/admin/class-media-library.php:237
-#: includes/admin/class-media-library.php:423
+#: includes/admin/class-media-library.php:450
 msgid "Not yet optimized"
 msgstr ""
 
@@ -351,8 +360,8 @@ msgid "Skipped"
 msgstr ""
 
 #: includes/admin/class-media-library.php:239
-#: includes/admin/class-media-library.php:417
-#: includes/admin/class-media-library.php:663
+#: includes/admin/class-media-library.php:429
+#: includes/admin/class-media-library.php:690
 msgid "Failed"
 msgstr ""
 
@@ -364,23 +373,31 @@ msgstr ""
 msgid "Not an image that can be optimized"
 msgstr ""
 
-#: includes/admin/class-media-library.php:402
+#: includes/admin/class-media-library.php:414
 #, php-format
 msgid "%d size compressed"
 msgid_plural "%d sizes compressed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/class-media-library.php:419
+#: includes/admin/class-media-library.php:431
 msgid "Queued"
 msgstr ""
 
-#: includes/admin/class-media-library.php:421
-msgid "Original kept: no copy came out smaller"
+#: includes/admin/class-media-library.php:443
+msgid "Original kept: already in WebP format"
+msgstr ""
+
+#: includes/admin/class-media-library.php:445
+msgid "Original kept: minimum saving not met"
+msgstr ""
+
+#: includes/admin/class-media-library.php:447
+msgid "Original kept"
 msgstr ""
 
 #. translators: 1: number of image sizes, 2: format name such as WebP.
-#: includes/admin/class-media-library.php:444
+#: includes/admin/class-media-library.php:471
 #, php-format
 msgid "%1$s size converted to %2$s"
 msgid_plural "%1$s sizes converted to %2$s"
@@ -388,139 +405,136 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: percentage saved.
-#: includes/admin/class-media-library.php:458
+#: includes/admin/class-media-library.php:485
 #, php-format
 msgid "Total savings %d%%"
 msgstr ""
 
 #. translators: %s: file name.
-#: includes/admin/class-media-library.php:524
+#: includes/admin/class-media-library.php:551
 #, php-format
 msgid "Optimization details for %s"
 msgstr ""
 
-#: includes/admin/class-media-library.php:543
+#: includes/admin/class-media-library.php:570
 msgid "Details"
 msgstr ""
 
-#: includes/admin/class-media-library.php:559
+#: includes/admin/class-media-library.php:586
 msgid "Size"
 msgstr ""
 
-#: includes/admin/class-media-library.php:560
+#: includes/admin/class-media-library.php:587
 msgid "Dimensions"
 msgstr ""
 
-#: includes/admin/class-media-library.php:561
-#: includes/admin/class-media-library.php:709
+#: includes/admin/class-media-library.php:588
+#: includes/admin/class-media-library.php:736
 msgid "Original"
 msgstr ""
 
-#: includes/admin/class-media-library.php:562
+#: includes/admin/class-media-library.php:589
 msgid "Compressed"
 msgstr ""
 
-#: includes/admin/class-media-library.php:578
+#: includes/admin/class-media-library.php:605
 msgid "Size not selected in settings"
 msgstr ""
 
-#: includes/admin/class-media-library.php:579
+#: includes/admin/class-media-library.php:606
 msgid "Not converted"
 msgstr ""
 
-#: includes/admin/class-media-library.php:595
+#: includes/admin/class-media-library.php:622
 msgid "Combined"
 msgstr ""
 
 #. translators: 1: percentage saved, 2: bytes saved.
-#: includes/admin/class-media-library.php:610
+#: includes/admin/class-media-library.php:637
 #, php-format
 msgid "Total savings %1$d%% (%2$s)"
 msgstr ""
 
 #. translators: %s: human-readable time difference, such as "7 minutes".
-#: includes/admin/class-media-library.php:622
+#: includes/admin/class-media-library.php:649
 #, php-format
-msgid "Last optimized %s ago."
+msgid "Last checked %s ago."
 msgstr ""
 
 #. translators: 1: file size, 2: percentage saved.
-#: includes/admin/class-media-library.php:650
+#: includes/admin/class-media-library.php:677
 #, php-format
 msgid "%1$s (−%2$d%%)"
 msgstr ""
 
-#: includes/admin/class-media-library.php:669
+#: includes/admin/class-media-library.php:696
 msgid "Larger than original"
 msgstr ""
 
-#: includes/admin/class-media-library.php:670
+#: includes/admin/class-media-library.php:697
 msgid "Animated, skipped"
 msgstr ""
 
-#: includes/admin/class-media-library.php:671
+#: includes/admin/class-media-library.php:698
 msgid "Not supported"
 msgstr ""
 
-#: includes/admin/class-media-library.php:672
+#: includes/admin/class-media-library.php:699
 msgid "Name already in use"
 msgstr ""
 
-#: includes/admin/class-media-library.php:673
+#: includes/admin/class-media-library.php:700
 msgid "Already this format"
 msgstr ""
 
 #. translators: %d: number of files.
-#: includes/admin/class-media-library.php:763
+#: includes/admin/class-media-library.php:790
 #, php-format
 msgid "%d copy needed a lower quality to come out smaller than the original."
 msgid_plural "%d copies needed a lower quality to come out smaller than the original."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/class-media-library.php:793
-#: includes/admin/class-media-library.php:911
+#: includes/admin/class-media-library.php:821
 msgid "Optimize"
 msgstr ""
 
-#: includes/admin/class-media-library.php:797
-#: includes/admin/class-media-library.php:825
-#: includes/admin/class-media-library.php:905
+#: includes/admin/class-media-library.php:826
+#: includes/admin/class-media-library.php:854
 msgid "Restore originals"
 msgstr ""
 
-#: includes/admin/class-media-library.php:809
-#: includes/admin/class-media-library.php:826
-#: includes/admin/class-media-library.php:922
+#: includes/admin/class-media-library.php:838
+#: includes/admin/class-media-library.php:855
 msgid "Delete optimized copies"
 msgstr ""
 
-#: includes/admin/class-media-library.php:899
+#: includes/admin/class-media-library.php:926
 msgid "Image optimization"
 msgstr ""
 
-#: includes/admin/class-media-library.php:956
+#: includes/admin/class-media-library.php:964
 msgid "Retry"
 msgstr ""
 
-#: includes/admin/class-media-library.php:996
-#: includes/admin/class-media-library.php:1056
+#: includes/admin/class-media-library.php:1005
+#: includes/admin/class-media-library.php:1065
 msgid "You do not have permission to optimize this image."
 msgstr ""
 
-#: includes/admin/class-media-library.php:1071
+#: includes/admin/class-media-library.php:1080
 msgid "Another optimization is already running. Try again in a moment."
 msgstr ""
 
-#: includes/admin/class-media-library.php:1154
+#: includes/admin/class-media-library.php:1163
 msgid "Already at target quality"
 msgstr ""
 
-#: includes/admin/class-media-library.php:1155
+#: includes/admin/class-media-library.php:1164
 msgid "Minimum saving not met"
 msgstr ""
 
-#: includes/admin/class-media-library.php:1156
+#: includes/admin/class-media-library.php:1165
 msgid "Compression unavailable"
 msgstr ""
 
@@ -552,7 +566,7 @@ msgstr ""
 
 #: includes/admin/class-settings.php:281
 #: includes/admin/class-settings.php:283
-#: includes/admin/class-settings.php:317
+#: includes/admin/class-settings.php:320
 msgid "WebberZone Image Optimizer Settings"
 msgstr ""
 
@@ -569,6 +583,7 @@ msgid "Save Changes"
 msgstr ""
 
 #: includes/admin/class-settings.php:287
+#: includes/admin/class-settings.php:290
 msgid "Reset all settings"
 msgstr ""
 
@@ -577,384 +592,388 @@ msgid "Do you really want to reset all these settings to their default values?"
 msgstr ""
 
 #: includes/admin/class-settings.php:289
-msgid "Modified from default setting"
-msgstr ""
-
-#: includes/admin/class-settings.php:290
-msgid "Setting modified from its default value"
-msgstr ""
-
-#: includes/admin/class-settings.php:291
-msgid "Default"
+msgid "Reset settings?"
 msgstr ""
 
 #: includes/admin/class-settings.php:292
+msgid "Modified from default setting"
+msgstr ""
+
+#: includes/admin/class-settings.php:293
+msgid "Setting modified from its default value"
+msgstr ""
+
+#: includes/admin/class-settings.php:294
+msgid "Default"
+msgstr ""
+
+#: includes/admin/class-settings.php:295
 #: includes/class-site-health.php:216
 msgid "None"
 msgstr ""
 
-#: includes/admin/class-settings.php:293
+#: includes/admin/class-settings.php:296
 msgid "Choose File"
 msgstr ""
 
-#: includes/admin/class-settings.php:294
+#: includes/admin/class-settings.php:297
 msgid "Previously saved"
 msgstr ""
 
-#: includes/admin/class-settings.php:295
+#: includes/admin/class-settings.php:298
 msgid "Move item up"
 msgstr ""
 
-#: includes/admin/class-settings.php:296
+#: includes/admin/class-settings.php:299
 msgid "Move item down"
 msgstr ""
 
-#: includes/admin/class-settings.php:297
+#: includes/admin/class-settings.php:300
 msgid "Remove item"
 msgstr ""
 
-#: includes/admin/class-settings.php:318
+#: includes/admin/class-settings.php:321
 #: includes/class-abilities.php:99
 msgid "Image Optimizer"
 msgstr ""
 
-#: includes/admin/class-settings.php:387
-#: includes/admin/class-settings.php:869
+#: includes/admin/class-settings.php:390
+#: includes/admin/class-settings.php:872
 msgid "General"
 msgstr ""
 
-#: includes/admin/class-settings.php:388
+#: includes/admin/class-settings.php:391
 msgid "Quality"
 msgstr ""
 
-#: includes/admin/class-settings.php:389
+#: includes/admin/class-settings.php:392
 msgid "Delivery"
 msgstr ""
 
-#: includes/admin/class-settings.php:390
+#: includes/admin/class-settings.php:393
 msgid "Advanced"
 msgstr ""
 
-#: includes/admin/class-settings.php:426
+#: includes/admin/class-settings.php:429
 #: includes/class-site-health.php:225
 msgid "Formats to generate"
 msgstr ""
 
-#: includes/admin/class-settings.php:427
+#: includes/admin/class-settings.php:430
 msgid "AVIF is smaller than WebP but unsupported by a few older browsers. Enable both to serve each browser its smallest option. AVIF costs a few times more CPU than WebP and runs on every image size, so if uploads slow down, turn off Convert new uploads to move the work to the background queue."
 msgstr ""
 
-#: includes/admin/class-settings.php:434
+#: includes/admin/class-settings.php:437
 #: includes/class-site-health.php:235
 msgid "Convert new uploads"
 msgstr ""
 
-#: includes/admin/class-settings.php:435
+#: includes/admin/class-settings.php:438
 msgid "Convert as soon as an image is uploaded or its thumbnails are regenerated. Turn this off to convert through the background queue instead, keeping the work out of the upload request."
 msgstr ""
 
-#: includes/admin/class-settings.php:441
+#: includes/admin/class-settings.php:444
 msgid "Image sizes to convert"
 msgstr ""
 
-#: includes/admin/class-settings.php:442
+#: includes/admin/class-settings.php:445
 msgid "Leave every box unchecked to convert all sizes. If you do tick some, include the smallest and the largest: a format is withheld when an edge size is missing."
 msgstr ""
 
-#: includes/admin/class-settings.php:449
+#: includes/admin/class-settings.php:452
 msgid "Maximum image dimension"
 msgstr ""
 
-#: includes/admin/class-settings.php:450
+#: includes/admin/class-settings.php:453
 msgid "Maximum width or height in pixels for new uploads supported by WordPress scaling. The unscaled upload is kept. Use 1920 for most blogs or 2560 for photography. Leave empty or use 0 to keep the WordPress default. Existing images are unchanged."
 msgstr ""
 
-#: includes/admin/class-settings.php:458
+#: includes/admin/class-settings.php:461
 msgid "Disable upload scaling"
 msgstr ""
 
-#: includes/admin/class-settings.php:459
+#: includes/admin/class-settings.php:462
 msgid "Turn off WordPress large-image scaling for new uploads. This takes precedence over Maximum image dimension."
 msgstr ""
 
-#: includes/admin/class-settings.php:465
+#: includes/admin/class-settings.php:468
 msgid "Minimum saving (%)"
 msgstr ""
 
-#: includes/admin/class-settings.php:466
+#: includes/admin/class-settings.php:469
 msgid "Discard an optimized copy unless it is at least this much smaller. Small or already-compressed images often grow when re-encoded."
 msgstr ""
 
-#: includes/admin/class-settings.php:475
+#: includes/admin/class-settings.php:478
 #: includes/class-site-health.php:230
 msgid "Optimized file naming"
 msgstr ""
 
-#: includes/admin/class-settings.php:476
+#: includes/admin/class-settings.php:479
 msgid "Append gives photo.jpg.webp and is the safe default. Replace gives photo.webp, which silently overwrites when photo.jpg and photo.png share a folder."
 msgstr ""
 
-#: includes/admin/class-settings.php:480
+#: includes/admin/class-settings.php:483
 msgid "Append the new extension (photo.jpg.webp) — safe"
 msgstr ""
 
-#: includes/admin/class-settings.php:481
+#: includes/admin/class-settings.php:484
 msgid "Replace the extension (photo.webp) — can collide"
 msgstr ""
 
-#: includes/admin/class-settings.php:488
+#: includes/admin/class-settings.php:491
 #: includes/class-site-health.php:236
 msgid "Compress original images"
 msgstr ""
 
-#: includes/admin/class-settings.php:489
+#: includes/admin/class-settings.php:492
 msgid "Recompress served JPEG files before generating modern copies. Backups are always kept, and Restore originals reverses the changes. The unscaled WordPress original is untouched. Allow space for backups. Avoid enabling this alongside another original-image optimizer."
 msgstr ""
 
-#: includes/admin/class-settings.php:495
+#: includes/admin/class-settings.php:498
 msgid "JPEG quality for originals"
 msgstr ""
 
-#: includes/admin/class-settings.php:496
+#: includes/admin/class-settings.php:499
 msgid "JPEGs with a detected quality at or below this value are kept. Changes are encoded from the first backup to avoid repeated quality loss."
 msgstr ""
 
-#: includes/admin/class-settings.php:506
+#: includes/admin/class-settings.php:509
 msgid "Compress PNG originals"
 msgstr ""
 
-#: includes/admin/class-settings.php:508
+#: includes/admin/class-settings.php:511
 msgid "Use an available local PNG tool. oxipng is lossless; pngquant reduces the palette and may change colors. Backups are kept."
 msgstr ""
 
-#: includes/admin/class-settings.php:509
+#: includes/admin/class-settings.php:512
 msgid "Unavailable: install oxipng (lossless, recommended) or pngquant on the server. PHP must be allowed to run it; see the wzio_png_tool_paths filter for custom locations."
 msgstr ""
 
-#: includes/admin/class-settings.php:521
+#: includes/admin/class-settings.php:524
 msgid "Resize existing originals"
 msgstr ""
 
-#: includes/admin/class-settings.php:522
+#: includes/admin/class-settings.php:525
 msgid "Apply Maximum image dimension to served main files during optimization. Requires Compress original images and a positive maximum dimension. Backups retain the previous dimensions. Existing thumbnail files and directly embedded thumbnail URLs stay unchanged."
 msgstr ""
 
-#: includes/admin/class-settings.php:542
+#: includes/admin/class-settings.php:545
 msgid "WebP quality"
 msgstr ""
 
-#: includes/admin/class-settings.php:543
+#: includes/admin/class-settings.php:546
 msgid "Between 1 and 100. The default of 82 is visually lossless for most photographs; above 90 mostly adds bytes."
 msgstr ""
 
-#: includes/admin/class-settings.php:552
+#: includes/admin/class-settings.php:555
 msgid "AVIF quality"
 msgstr ""
 
-#: includes/admin/class-settings.php:553
+#: includes/admin/class-settings.php:556
 msgid "Between 1 and 100. Not comparable to WebP: AVIF at 50 looks like WebP at 82 but produces a smaller file."
 msgstr ""
 
-#: includes/admin/class-settings.php:562
+#: includes/admin/class-settings.php:565
 msgid "WebP encoder effort"
 msgstr ""
 
-#: includes/admin/class-settings.php:563
+#: includes/admin/class-settings.php:566
 msgid "Between 0 and 6. Higher spends more CPU for a smaller file at the same quality. Lower it if bulk runs time out."
 msgstr ""
 
-#: includes/admin/class-settings.php:565
+#: includes/admin/class-settings.php:568
 msgid "This server encodes WebP with GD, which offers no effort control, so this setting has no effect here."
 msgstr ""
 
-#: includes/admin/class-settings.php:575
+#: includes/admin/class-settings.php:578
 msgid "AVIF encoder effort"
 msgstr ""
 
-#: includes/admin/class-settings.php:576
+#: includes/admin/class-settings.php:579
 msgid "Between 0 and 6. The default is the best measured balance; above it files shrink very little for a lot more CPU. The speed this maps to depends on which encoder your server has."
 msgstr ""
 
-#: includes/admin/class-settings.php:585
+#: includes/admin/class-settings.php:588
 msgid "Strip metadata"
 msgstr ""
 
-#: includes/admin/class-settings.php:586
+#: includes/admin/class-settings.php:589
 msgid "Remove EXIF, GPS and embedded thumbnails from the copies. Color profiles are kept. This also applies to originals when optional original compression is enabled."
 msgstr ""
 
-#: includes/admin/class-settings.php:592
+#: includes/admin/class-settings.php:595
 msgid "Lossless for PNG sources"
 msgstr ""
 
-#: includes/admin/class-settings.php:593
+#: includes/admin/class-settings.php:596
 msgid "Encode the WebP copy of a PNG source with no quality loss. Right for logos and line art, much larger for photographs saved as PNG. AVIF ignores this, because a lossless AVIF is usually bigger than the PNG it came from."
 msgstr ""
 
-#: includes/admin/class-settings.php:599
+#: includes/admin/class-settings.php:602
 msgid "PNG lossy fallback quality"
 msgstr ""
 
-#: includes/admin/class-settings.php:600
+#: includes/admin/class-settings.php:603
 msgid "When a lossless WebP copy of a PNG does not reach the minimum saving, try once more as lossy WebP at this quality. PNGs already reduced to a small color palette usually need this. Applies only when Lossless for PNG sources is on. Set to 0 to never encode a PNG lossily; lossy copies made earlier stay until you re-optimize."
 msgstr ""
 
-#: includes/admin/class-settings.php:624
+#: includes/admin/class-settings.php:627
 #: includes/class-site-health.php:237
 msgid "Serve optimized images"
 msgstr ""
 
-#: includes/admin/class-settings.php:625
+#: includes/admin/class-settings.php:628
 msgid "Wrap images in a picture element so the browser picks the format. The server never varies its response, so this is safe behind caches and CDNs."
 msgstr ""
 
-#: includes/admin/class-settings.php:631
+#: includes/admin/class-settings.php:634
 #: includes/class-site-health.php:238
 msgid "Post content images"
 msgstr ""
 
-#: includes/admin/class-settings.php:632
+#: includes/admin/class-settings.php:635
 msgid "Rewrite images embedded in post and page content."
 msgstr ""
 
-#: includes/admin/class-settings.php:638
+#: includes/admin/class-settings.php:641
 #: includes/class-site-health.php:239
 msgid "Theme and block images"
 msgstr ""
 
-#: includes/admin/class-settings.php:639
+#: includes/admin/class-settings.php:642
 msgid "Rewrite featured images, galleries and anything rendered through the WordPress image functions."
 msgstr ""
 
-#: includes/admin/class-settings.php:645
+#: includes/admin/class-settings.php:648
 msgid "Block background images"
 msgstr ""
 
-#: includes/admin/class-settings.php:646
+#: includes/admin/class-settings.php:649
 msgid "Add an image-set() alternative to background images set in block styles, such as Group and Cover blocks, so the browser picks the format. Browsers without image-set() support keep the original."
 msgstr ""
 
-#: includes/admin/class-settings.php:652
+#: includes/admin/class-settings.php:655
 #: includes/class-site-health.php:240
 msgid "Whole page (buffered)"
 msgstr ""
 
-#: includes/admin/class-settings.php:654
+#: includes/admin/class-settings.php:657
 msgid "Rewrite the whole page to catch images printed directly by a page builder or hard-coded template. Costs a little memory per request, so leave it off unless the options above are missing images."
 msgstr ""
 
-#: includes/admin/class-settings.php:655
+#: includes/admin/class-settings.php:658
 msgid "Requires WordPress 6.9 or later."
 msgstr ""
 
-#: includes/admin/class-settings.php:662
+#: includes/admin/class-settings.php:665
 msgid "CSS background images"
 msgstr ""
 
-#: includes/admin/class-settings.php:683
+#: includes/admin/class-settings.php:686
 #: includes/class-site-health.php:255
 msgid "Images per batch"
 msgstr ""
 
-#: includes/admin/class-settings.php:684
+#: includes/admin/class-settings.php:687
 msgid "Attachments per bulk step. Lower this if bulk runs time out."
 msgstr ""
 
-#: includes/admin/class-settings.php:693
+#: includes/admin/class-settings.php:696
 #: includes/class-site-health.php:241
 msgid "Process the queue in the background"
 msgstr ""
 
-#: includes/admin/class-settings.php:694
+#: includes/admin/class-settings.php:697
 msgid "Keep working through the queue on a schedule even when the bulk screen is closed."
 msgstr ""
 
-#: includes/admin/class-settings.php:700
+#: includes/admin/class-settings.php:703
 #: includes/class-site-health.php:242
 msgid "Queue images on first view"
 msgstr ""
 
-#: includes/admin/class-settings.php:701
+#: includes/admin/class-settings.php:704
 msgid "Queue an unconverted image the first time a page references it, serving the original meanwhile. Nothing is ever encoded during a page render."
 msgstr ""
 
-#: includes/admin/class-settings.php:707
+#: includes/admin/class-settings.php:710
 msgid "Exclude paths"
 msgstr ""
 
-#: includes/admin/class-settings.php:708
+#: includes/admin/class-settings.php:711
 msgid "One fragment per line, for example 2019/07 or /logos/. Matching paths inside the uploads folder are left alone."
 msgstr ""
 
-#: includes/admin/class-settings.php:714
+#: includes/admin/class-settings.php:717
 msgid "Delete optimized files on uninstall"
 msgstr ""
 
-#: includes/admin/class-settings.php:715
+#: includes/admin/class-settings.php:718
 msgid "Remove every generated WebP and AVIF file when the plugin is deleted. Compressed original images are left as they are."
 msgstr ""
 
-#: includes/admin/class-settings.php:721
+#: includes/admin/class-settings.php:724
 msgid "Delete settings and records on uninstall"
 msgstr ""
 
-#: includes/admin/class-settings.php:722
+#: includes/admin/class-settings.php:725
 msgid "Remove the settings, queue table and per-image records when the plugin is deleted. Restore records for original backups are kept while the backups exist."
 msgstr ""
 
-#: includes/admin/class-settings.php:728
+#: includes/admin/class-settings.php:731
 msgid "Delete original backups on uninstall"
 msgstr ""
 
-#: includes/admin/class-settings.php:729
+#: includes/admin/class-settings.php:732
 msgid "Permanently delete the backup folder and its restore records when the plugin is deleted. Uninstalling never restores images, so the untouched originals of compressed images are lost for good. Restore any you want back first. Default: off."
 msgstr ""
 
-#: includes/admin/class-settings.php:747
+#: includes/admin/class-settings.php:750
 msgid "WebP"
 msgstr ""
 
-#: includes/admin/class-settings.php:748
+#: includes/admin/class-settings.php:751
 msgid "AVIF"
 msgstr ""
 
 #. translators: %s: image format name.
-#: includes/admin/class-settings.php:756
+#: includes/admin/class-settings.php:759
 #, php-format
 msgid "%s (not available on this server)"
 msgstr ""
 
-#: includes/admin/class-settings.php:851
+#: includes/admin/class-settings.php:854
 msgid "For more information:"
 msgstr ""
 
-#: includes/admin/class-settings.php:852
+#: includes/admin/class-settings.php:855
 msgid "Plugin Homepage"
 msgstr ""
 
-#: includes/admin/class-settings.php:871
+#: includes/admin/class-settings.php:874
 msgid "Originals are changed only when original compression is enabled, and a backup is always kept for restore. Each converted copy is written alongside the original with the new extension appended, so photo.jpg gains photo.jpg.webp."
 msgstr ""
 
-#: includes/admin/class-settings.php:872
+#: includes/admin/class-settings.php:875
 msgid "Turning the plugin off, or deactivating it, immediately returns your site to serving the original files."
 msgstr ""
 
-#: includes/admin/class-settings.php:876
+#: includes/admin/class-settings.php:879
 msgid "Bulk conversion"
 msgstr ""
 
-#: includes/admin/class-settings.php:878
+#: includes/admin/class-settings.php:881
 msgid "Existing images are converted from the Bulk Optimize screen under the Media menu. The run is resumable: you can close the page and come back, and nothing is converted twice."
 msgstr ""
 
 #. translators: 1: Plugin homepage link, 2: GitHub repository link
-#: includes/admin/class-settings.php:895
+#: includes/admin/class-settings.php:898
 #, php-format
 msgid "Thank you for using <a href=\"%1$s\" target=\"_blank\" rel=\"noopener noreferrer\">WebberZone Image Optimizer</a>! Please <a href=\"%2$s\" target=\"_blank\" rel=\"noopener noreferrer\">star us</a> on GitHub"
 msgstr ""
 
-#: includes/admin/class-settings.php:932
+#: includes/admin/class-settings.php:935
 msgid "Donate"
 msgstr ""
 
@@ -1111,8 +1130,8 @@ msgid "Change one or more settings. Settings left out keep their values. New qua
 msgstr ""
 
 #: includes/class-abilities.php:531
-#: includes/class-converter.php:176
-#: includes/class-converter.php:334
+#: includes/class-converter.php:177
+#: includes/class-converter.php:335
 msgid "This attachment is not an image the plugin can convert."
 msgstr ""
 
@@ -1279,7 +1298,7 @@ msgstr ""
 msgid "PHP stopped while converting this image: %s"
 msgstr ""
 
-#: includes/class-queue.php:367
+#: includes/class-queue.php:394
 msgid "The worker stopped before this image finished."
 msgstr ""
 
@@ -1414,7 +1433,7 @@ msgid "Performance"
 msgstr ""
 
 #. translators: %d: number of optimized copies.
-#: includes/cli/class-cli.php:222
+#: includes/cli/class-cli.php:231
 #, php-format
 msgid "%d optimized copy needed a lower quality than configured to come out smaller than the original."
 msgid_plural "%d optimized copies needed a lower quality than configured to come out smaller than the original."
