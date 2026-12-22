@@ -2,7 +2,7 @@
 Tags: webp, avif, image optimization, compress images, optimize images
 Contributors: webberzone, ajay
 Donate link: https://webberzone.com/go/donate-wz
-Stable tag: 1.3.4
+Stable tag: 1.3.5
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
@@ -137,11 +137,13 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 **Changed**
 
-* Bulk image reset confirmations now use accessible dialogs.
+* Added an accessible confirmation dialog when clearing the bulk optimization queue.
 
 **Fixed**
 
-* WebP images were queued or processed even when AVIF was disabled. The Media Library now explains that the original was already in WebP format.
+* WebP images were queued or processed even when AVIF was disabled.
+* The Media Library incorrectly reported that no smaller copy was available for images already in WebP format.
+* Switching settings tabs did not reliably scroll back to the top.
 
 = 1.3.4 =
 
@@ -212,5 +214,5 @@ For the changelog of earlier versions, please refer to the [releases page on Git
 
 == Upgrade Notice ==
 
-= 1.3.4 =
-With Replace file naming, removing or restoring an image no longer deletes another image's file, and a conversion no longer overwrites it. No action needed.
+= 1.3.5 =
+If you use WebP without AVIF, this update skips unnecessary processing of WebP uploads and corrects their status in the Media Library. No action needed.
