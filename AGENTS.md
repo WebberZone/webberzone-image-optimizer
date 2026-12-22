@@ -5,7 +5,6 @@ Guidance for AI coding agents working in this repository.
 ## Response Rules
 
 - Return only the changed function or section, not the full file
-- No explanation unless asked
 - No suggestions outside the scope of what was asked
 - Skip preamble and trailing summaries
 
@@ -23,7 +22,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Plugin Overview
 
-**WebberZone Image Optimizer** (v1.3.4) converts media library images to WebP and AVIF and serves them via `<picture>`. Namespace: `WebberZone\Image_Optimizer`. Prefix: `wzio`. Constants: `WZIO_VERSION`, `WZIO_PLUGIN_FILE`, `WZIO_PLUGIN_DIR`, `WZIO_PLUGIN_URL`, `WZIO_PLUGIN_BASENAME`. Requires WordPress 6.6+, PHP 7.4+. GPL-2.0-or-later, fully free, no Freemius.
+**WebberZone Image Optimizer** converts media library images to WebP and AVIF and serves them via `<picture>`. Namespace: `WebberZone\Image_Optimizer`. Prefix: `wzio`. Constants: `WZIO_VERSION`, `WZIO_PLUGIN_FILE`, `WZIO_PLUGIN_DIR`, `WZIO_PLUGIN_URL`, `WZIO_PLUGIN_BASENAME`. Requires WordPress 6.6+, PHP 7.4+. GPL-2.0-or-later, fully free, no Freemius.
 
 Settings key: `wzio_settings`. Access via `wzio_get_option($key)` / `wzio_get_settings()`.
 
@@ -84,4 +83,4 @@ Do not revisit either without a concrete reason.
 
 ## Versioning
 
-WordPress-style: once a version is released (matches `Stable tag`/git tag), all further changes — code, `@since`, changelog — go in the next version: `X.Y.(Z+1)` for fixes, `X.(Y+1).0` for features/deprecations. Never `X+1.0.0`. Full rule: [../AGENTS.md](../AGENTS.md#versioning).
+WordPress-style: once a version is released (matches `Stable tag`/git tag), all further changes — code, `@since`, changelog — go in the next version: `X.Y.(Z+1)` for fixes, `X.(Y+1).0` for features/deprecations. Never `X+1.0.0`. Full rule: the `webberzone-release` skill.
