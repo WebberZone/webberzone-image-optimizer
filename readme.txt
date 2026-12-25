@@ -1,4 +1,4 @@
-=== WebberZone Image Optimizer – WebP & AVIF Converter, Compress Images ===
+=== WebberZone Image Optimizer – Private WebP & AVIF Converter, Compress Images ===
 Tags: webp, avif, image optimization, compress images, optimize images
 Contributors: webberzone, ajay
 Donate link: https://webberzone.com/go/donate-wz
@@ -9,13 +9,13 @@ Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: http://www.gnu.org/licenses/gpl-2.0.txt
 
-Free WebP and AVIF converter. Compress and optimize images on your own server and serve the best format. No API key, no account, no limits.
+Private WebP and AVIF converter. Optimize images on your own server: nothing is uploaded to anyone else. Free, no API key, no account, no limits.
 
 == Description ==
 
-WebberZone Image Optimizer is a free WebP converter and AVIF converter for WordPress. It converts the JPEG, PNG, GIF and WebP images already in your media library to WebP and AVIF, optimizes new uploads automatically, and serves each visitor the smallest file their browser can read. Images are typically 40–60% smaller with no visible difference, so pages load faster and score better on PageSpeed Insights and Core Web Vitals.
+WebberZone Image Optimizer converts and compresses your images on your own server. Your images are never uploaded anywhere. The plugin makes no outbound network requests: there is no external service, tracking, API key, account or monthly quota.
 
-Everything happens on your own server. Your images are never uploaded anywhere. The plugin makes no outbound network requests of any kind — there is no external service, no API key, no monthly image quota, no account to create and nothing that can stop working because a company shut down or changed its pricing. AVIF is not a paid upgrade: every feature is free.
+It is a free WebP converter and AVIF converter for WordPress. It converts the JPEG, PNG, GIF and WebP images in your media library, optimizes new uploads automatically and serves WebP or AVIF to browsers that can read them. Images are typically 40 to 60% smaller with no visible difference, so pages load faster and score better on PageSpeed Insights and Core Web Vitals. AVIF is not a paid upgrade: every feature is free.
 
 = What your server needs =
 
