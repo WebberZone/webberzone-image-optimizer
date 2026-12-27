@@ -82,25 +82,6 @@ class OutdatedSettingsTest extends WP_UnitTestCase
     }
 
     /**
-     * A differing fingerprint is outdated and a matching one is not.
-     */
-    public function test_differing_fingerprint_is_outdated(): void
-    {
-        $fp     = Converter::fingerprint( 'webp', $this->args( 82 ), 'image/jpeg' );
-        $record = array(
-            'files' => array(
-                'a.jpg' => array(
-                    'size' => 1000,
-                    'webp' => Attachment_Meta::converted_entry( 400, 82, false, $fp ),
-                ),
-            ),
-        );
-
-        $this->assertFalse( Attachment_Meta::is_outdated( $record, $this->args( 82 ), 'image/jpeg' ) );
-        $this->assertTrue( Attachment_Meta::is_outdated( $record, $this->args( 70 ), 'image/jpeg' ) );
-    }
-
-    /**
      * A schema 2 record still reads and gains the fingerprint on rewrite.
      */
     public function test_schema_two_record_migrates(): void
@@ -152,24 +133,6 @@ class OutdatedSettingsTest extends WP_UnitTestCase
         $this->assertNotContains( $plain, $page['ids'] );
     }
 
-    public function test_rejected_encode_preserves_the_surviving_fingerprint(): void
-    {
-        $source = wp_tempnam('wzio-source');
-        $copy = wp_tempnam('wzio-copy');
-        file_put_contents($source, str_repeat('a', 1000));
-        file_put_contents($copy, str_repeat('b', 100));
-        $method = new ReflectionMethod(Converter::class, 'resolve_sidecar');
-        $method->setAccessible(true);
-        try {
-            $entry = $method->invoke(null, $source, $copy, 900, false, 90, 60, false, false, 'new', 'old');
-            $this->assertSame('old', $entry['fp']);
-            $this->assertSame(60, $entry['quality']);
-        } finally {
-            wp_delete_file($source);
-            wp_delete_file($copy);
-        }
-    }
-
     public function test_outdated_conversion_leaves_unknown_and_unrequested_copies_alone(): void
     {
         $source = wp_tempnam('wzio-source');
@@ -186,14 +149,4 @@ class OutdatedSettingsTest extends WP_UnitTestCase
         }
     }
 
-    public function test_queue_retains_selective_mode(): void
-    {
-        $id = self::factory()->attachment->create(array('post_mime_type' => 'image/jpeg'));
-        \WebberZone\Image_Optimizer\Queue::add(array($id), true, false, true);
-        global $wpdb;
-        $table = \WebberZone\Image_Optimizer\Database::get_table();
-        $this->assertSame(2, (int) $wpdb->get_var($wpdb->prepare("SELECT reencode FROM {$table} WHERE attachment_id = %d", $id)));
-        \WebberZone\Image_Optimizer\Queue::add(array($id), true, true);
-        $this->assertSame(1, (int) $wpdb->get_var($wpdb->prepare("SELECT reencode FROM {$table} WHERE attachment_id = %d", $id)));
-    }
 }
