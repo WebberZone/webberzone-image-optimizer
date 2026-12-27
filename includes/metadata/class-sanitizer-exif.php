@@ -28,125 +28,31 @@ class Sanitizer_Exif {
 	 * @return string|\WP_Error Empty when no EXIF should be retained.
 	 */
 	public static function sanitize_payload( string $payload, string $mode ) {
-		$tiff = self::tiff_from_exif_payload( $payload );
-		if ( null === $tiff ) {
-			return 'all' === $mode ? '' : $payload;
-		}
-
-		$edited = 'all' === $mode ? self::orientation_only_tiff( $tiff ) : self::strip_gps( $tiff );
-		if ( is_wp_error( $edited ) || '' === $edited ) {
-			return $edited;
-		}
-
-		return self::rebuild_exif_payload( $payload, $edited );
-	}
-
-	/**
-	 * Extract a TIFF block from a JPEG EXIF segment, PNG eXIf chunk, or WebP EXIF chunk.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload Raw EXIF container bytes.
-	 * @return string|null TIFF bytes or null when unrecognized.
-	 */
-	public static function tiff_from_exif_payload( string $payload ): ?string {
-		if ( strlen( $payload ) >= 6 && "Exif\0\0" === substr( $payload, 0, 6 ) ) {
-			return substr( $payload, 6 );
-		}
-
-		if ( strlen( $payload ) < 8 ) {
-			return null;
-		}
-
-		if ( ! is_wp_error( self::tiff_endian( $payload ) ) ) {
-			return $payload;
-		}
-
-		return null;
-	}
-
-	/**
-	 * Re-wrap TIFF bytes using the same container as the original EXIF payload.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $original Original EXIF or eXIf bytes.
-	 * @param string $tiff     TIFF block.
-	 * @return string
-	 */
-	public static function rebuild_exif_payload( string $original, string $tiff ): string {
-		if ( strlen( $original ) >= 6 && "Exif\0\0" === substr( $original, 0, 6 ) ) {
-			return "Exif\0\0" . $tiff;
-		}
-
-		return $tiff;
-	}
-
-	/**
-	 * Strip GPS from a TIFF payload that follows an Exif header.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $tiff Full TIFF block (II/MM header through end).
-	 * @return string|\WP_Error Updated TIFF or error when malformed.
-	 */
-	public static function strip_gps( string $tiff ) {
-		$ends = self::tiff_endian( $tiff );
+		$prefix = "Exif\0\0" === substr( $payload, 0, 6 ) ? "Exif\0\0" : '';
+		$tiff   = substr( $payload, strlen( $prefix ) );
+		$ends   = self::tiff_endian( $tiff );
 		if ( is_wp_error( $ends ) ) {
-			return $ends;
+			if ( 'all' === $mode ) {
+				return '';
+			}
+			return '' === $prefix ? $payload : $ends;
 		}
 
 		list( $short, $long ) = $ends;
-		$ifd0                 = unpack( $long . 'offset', substr( $tiff, 4, 4 ) );
-		if ( ! $ifd0 || (int) $ifd0['offset'] < 8 ) {
+		$offset               = unpack( $long, substr( $tiff, 4, 4 ) )[1];
+		if ( 'all' === $mode ) {
+			$orientation = self::read_orientation_ifd( $tiff, $offset, $short );
+			if ( null === $orientation || $orientation < 2 || $orientation > 8 ) {
+				return '';
+			}
+			return $prefix . 'MM' . "\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0" . chr( $orientation ) . "\0\0\0\0\0\0";
+		}
+
+		if ( $offset < 8 ) {
 			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
-
-		return self::strip_gps_ifd( $tiff, (int) $ifd0['offset'], $short, $long, true );
-	}
-
-	/**
-	 * Build a minimal TIFF block carrying only orientation, when needed.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $tiff Full TIFF block.
-	 * @return string Empty when orientation is normal or absent.
-	 */
-	public static function orientation_only_tiff( string $tiff ): string {
-		$orientation = self::read_orientation( $tiff );
-		if ( null === $orientation || $orientation < 2 || $orientation > 8 ) {
-			return '';
-		}
-
-		return 'MM' . "\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0" . chr( $orientation ) . "\0\0\0\0\0\0";
-	}
-
-	/**
-	 * Read orientation from a TIFF block.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $tiff TIFF bytes.
-	 * @return int|null Orientation tag value or null when unreadable.
-	 */
-	public static function read_orientation( string $tiff ): ?int {
-		if ( strlen( $tiff ) < 8 ) {
-			return null;
-		}
-
-		$ends = self::tiff_endian( $tiff );
-		if ( is_wp_error( $ends ) ) {
-			return null;
-		}
-
-		list( $short, $long ) = $ends;
-		$ifd0                 = unpack( $long . 'offset', substr( $tiff, 4, 4 ) );
-		if ( ! $ifd0 ) {
-			return null;
-		}
-
-		return self::read_orientation_ifd( $tiff, (int) $ifd0['offset'], $short, $long, 0 );
+		$edited = self::strip_gps_ifd( $tiff, $offset, $short, $long, true );
+		return is_wp_error( $edited ) ? $edited : $prefix . $edited;
 	}
 
 	/**
@@ -285,8 +191,7 @@ class Sanitizer_Exif {
 			return $tiff;
 		}
 
-		$logical = self::jpeg_through_primary_eoi( $thumb );
-		$cleaned = Sanitizer::sanitize( $logical, 'location' );
+		$cleaned = Sanitizer::sanitize( $thumb, 'location' );
 		if ( is_wp_error( $cleaned ) ) {
 			return $cleaned;
 		}
@@ -301,52 +206,6 @@ class Sanitizer_Exif {
 		}
 
 		return substr_replace( $tiff, $padded, $thumb_off, $thumb_len );
-	}
-
-	/**
-	 * Truncate a JPEG blob at the primary EOI marker.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $jpeg JPEG bytes.
-	 * @return string
-	 */
-	private static function jpeg_through_primary_eoi( string $jpeg ): string {
-		$length = strlen( $jpeg );
-		$offset = 2;
-
-		while ( $offset + 1 < $length ) {
-			if ( "\xff" !== $jpeg[ $offset ] ) {
-				++$offset;
-				continue;
-			}
-			while ( $offset + 1 < $length && "\xff" === $jpeg[ $offset ] && "\xff" === $jpeg[ $offset + 1 ] ) {
-				++$offset;
-			}
-			$marker = ord( $jpeg[ $offset + 1 ] );
-			if ( 0xd9 === $marker ) {
-				return substr( $jpeg, 0, $offset + 2 );
-			}
-			if ( 0xda === $marker ) {
-				$size = ( ord( $jpeg[ $offset + 2 ] ) << 8 ) + ord( $jpeg[ $offset + 3 ] );
-				$end  = Sanitizer_Jpeg::find_entropy_end( $jpeg, $offset + 2 + $size );
-				if ( is_wp_error( $end ) ) {
-					return $jpeg;
-				}
-				if ( "\xff\xd9" === substr( $jpeg, $end - 2, 2 ) ) {
-					return substr( $jpeg, 0, $end );
-				}
-				$offset = $end;
-				continue;
-			}
-			if ( $offset + 4 > $length ) {
-				return $jpeg;
-			}
-			$size    = ( ord( $jpeg[ $offset + 2 ] ) << 8 ) + ord( $jpeg[ $offset + 3 ] );
-			$offset += $size + 2;
-		}
-
-		return $jpeg;
 	}
 
 	/**
@@ -557,12 +416,10 @@ class Sanitizer_Exif {
 	 * @param string $tiff   TIFF bytes.
 	 * @param int    $offset IFD offset.
 	 * @param string $short  Short pack.
-	 * @param string $long   Long pack.
-	 * @param int    $depth  Recursion guard.
 	 * @return int|null
 	 */
-	private static function read_orientation_ifd( string $tiff, int $offset, string $short, string $long, int $depth ): ?int {
-		if ( $depth > 4 || $offset + 2 > strlen( $tiff ) ) {
+	private static function read_orientation_ifd( string $tiff, int $offset, string $short ): ?int {
+		if ( $offset + 2 > strlen( $tiff ) ) {
 			return null;
 		}
 

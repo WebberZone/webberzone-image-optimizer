@@ -264,6 +264,8 @@ class Original_Optimizer {
 	/**
 	 * Check whether this source has an interrupted replacement to reconcile.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @param int    $id Attachment ID.
 	 * @param string $path Served source.
 	 * @return bool Whether there is a pending replacement.
@@ -275,6 +277,8 @@ class Original_Optimizer {
 
 	/**
 	 * Resolve a pending replacement by checking which file is actually on disk.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param int    $id Attachment ID.
 	 * @param string $path Served source.
@@ -312,6 +316,8 @@ class Original_Optimizer {
 
 	/**
 	 * Record the validated output before replacing a file without a recovery copy.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param int    $id Attachment ID.
 	 * @param string $path Served file.
@@ -375,6 +381,8 @@ class Original_Optimizer {
 
 	/**
 	 * Finalize a replacement known to match the recorded output.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param int    $id Attachment ID.
 	 * @param string $path Served file.

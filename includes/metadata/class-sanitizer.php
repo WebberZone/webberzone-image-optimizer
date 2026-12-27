@@ -84,7 +84,7 @@ class Sanitizer {
 			return self::memory_error();
 		}
 
-		$type = self::detect_type( $data );
+		$type = self::type_from_header( $data );
 		if ( 'jpeg' === $type ) {
 			return Sanitizer_Jpeg::sanitize( $data, $mode );
 		}
@@ -129,7 +129,7 @@ class Sanitizer {
 			return true;
 		}
 
-		if ( ! self::is_supported_image_header( $header ) ) {
+		if ( 'unknown' === self::type_from_header( $header ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			fclose( $handle );
 			return true;
@@ -205,30 +205,6 @@ class Sanitizer {
 	 */
 	private static function memory_error(): \WP_Error {
 		return new \WP_Error( 'wzio_metadata_memory', __( 'The image was not uploaded because the server does not have enough memory to remove its metadata. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
-	}
-
-	/**
-	 * Detect supported image type from content.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $data Bytes.
-	 * @return string jpeg, png, webp or unknown.
-	 */
-	public static function detect_type( string $data ): string {
-		return self::type_from_header( $data );
-	}
-
-	/**
-	 * Whether the first bytes are a supported image container.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $header At least two bytes; twelve when checking WebP.
-	 * @return bool
-	 */
-	public static function is_supported_image_header( string $header ): bool {
-		return 'unknown' !== self::type_from_header( $header );
 	}
 
 	/**

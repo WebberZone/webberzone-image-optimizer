@@ -27,6 +27,14 @@ class Sanitizer_Jpeg {
 	private const IPTC_LOCATION_DATASETS = array( 26, 27, 90, 92, 95, 100, 101 );
 
 	/**
+	 * Adobe APP1 prefix for a chunk of extended XMP.
+	 *
+	 * @since 1.4.0
+	 * @var string
+	 */
+	private const EXTENDED_XMP_PREFIX = "http://ns.adobe.com/xmp/extension/\0";
+
+	/**
 	 * Sanitize JPEG bytes.
 	 *
 	 * @since 1.4.0
@@ -127,7 +135,7 @@ class Sanitizer_Jpeg {
 					}
 				}
 			} else {
-				if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+				if ( 0xe1 === $marker && 0 === strpos( $payload, self::EXTENDED_XMP_PREFIX ) ) {
 					$guid = substr( $payload, 35, 32 );
 					if ( isset( $extended[ $guid ] ) ) {
 						$segments[]                    = $extended[ $guid ]['segments'];
@@ -137,7 +145,7 @@ class Sanitizer_Jpeg {
 					}
 				}
 
-				if ( self::is_mpf_app2( $marker, $payload ) ) {
+				if ( 0xe2 === $marker && 0 === strpos( $payload, "MPF\x00" ) ) {
 					$offset += $size + 2;
 					continue;
 				}
@@ -203,7 +211,7 @@ class Sanitizer_Jpeg {
 			return strlen( $payload ) >= 5 && 'JFIF' === substr( $payload, 0, 4 ) && "\0" === $payload[4];
 		}
 		if ( 0xe2 === $marker ) {
-			return 'ICC_PROFILE' === substr( $payload, 0, 11 ) && ! self::is_mpf_app2( $marker, $payload );
+			return 'ICC_PROFILE' === substr( $payload, 0, 11 );
 		}
 		if ( 0xee === $marker ) {
 			return 0 === strpos( $payload, 'Adobe' );
@@ -213,19 +221,6 @@ class Sanitizer_Jpeg {
 		}
 
 		return false;
-	}
-
-	/**
-	 * Detect Fuji MPF in APP2.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param int    $marker  Marker byte.
-	 * @param string $payload Payload.
-	 * @return bool
-	 */
-	private static function is_mpf_app2( int $marker, string $payload ): bool {
-		return 0xe2 === $marker && 0 === strpos( $payload, "MPF\x00" );
 	}
 
 	/**
@@ -241,14 +236,21 @@ class Sanitizer_Jpeg {
 		$payload = substr( $segment, 4 );
 
 		if ( 0xe1 === $marker ) {
-			if ( Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+			if ( 0 === strpos( $payload, self::EXTENDED_XMP_PREFIX ) ) {
 				return $segment;
 			}
 			if ( "Exif\0\0" === substr( $payload, 0, 6 ) ) {
 				return self::reduce_exif_segment( $segment, 'location' );
 			}
-			if ( 0 === strpos( $payload, "http://ns.adobe.com/xap/1.0/\0" ) || Sanitizer_Xmp::looks_like_xmp( $payload ) ) {
-				return self::strip_xmp_segment( $segment );
+			$xmp_prefix = "http://ns.adobe.com/xap/1.0/\0";
+			$prefix     = 0 === strpos( $payload, $xmp_prefix ) ? $xmp_prefix : '';
+			if ( '' !== $prefix || false !== strpos( $payload, '<?xpacket' ) || false !== strpos( $payload, 'xmpmeta' ) ) {
+				$cleaned = Sanitizer_Xmp::strip_location( substr( $payload, strlen( $prefix ) ) );
+				if ( is_wp_error( $cleaned ) ) {
+					return $cleaned;
+				}
+				$body = $prefix . $cleaned;
+				return $body === $payload ? $segment : self::pack_app_segment( 0xe1, $body );
 			}
 		}
 
@@ -272,36 +274,6 @@ class Sanitizer_Jpeg {
 		$body = Sanitizer_Exif::sanitize_payload( substr( $segment, 4 ), $mode );
 		if ( is_wp_error( $body ) || '' === $body ) {
 			return $body;
-		}
-
-		return self::pack_app_segment( 0xe1, $body );
-	}
-
-	/**
-	 * Strip XMP location fields from an APP1 segment.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $segment Full segment.
-	 * @return string|\WP_Error
-	 */
-	private static function strip_xmp_segment( string $segment ) {
-		$payload = substr( $segment, 4 );
-		$prefix  = '';
-		$xmp     = $payload;
-		if ( 0 === strpos( $payload, "http://ns.adobe.com/xap/1.0/\0" ) ) {
-			$prefix = "http://ns.adobe.com/xap/1.0/\0";
-			$xmp    = substr( $payload, strlen( $prefix ) );
-		}
-
-		$cleaned = Sanitizer_Xmp::strip_location( $xmp );
-		if ( is_wp_error( $cleaned ) ) {
-			return $cleaned;
-		}
-
-		$body = $prefix . $cleaned;
-		if ( $body === $payload ) {
-			return $segment;
 		}
 
 		return self::pack_app_segment( 0xe1, $body );
@@ -334,7 +306,7 @@ class Sanitizer_Jpeg {
 	 * @return array<string, array{guid:string, segments:string}>|\WP_Error Replacements keyed by the old GUID.
 	 */
 	private static function rewrite_extended_xmp( string $input ) {
-		$prefix  = "http://ns.adobe.com/xmp/extension/\0";
+		$prefix  = self::EXTENDED_XMP_PREFIX;
 		$offset  = 2;
 		$length  = strlen( $input );
 		$packets = array();
@@ -350,7 +322,7 @@ class Sanitizer_Jpeg {
 				break;
 			}
 			$payload = substr( $input, $offset + 4, $size - 2 );
-			if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+			if ( 0xe1 === $marker && 0 === strpos( $payload, self::EXTENDED_XMP_PREFIX ) ) {
 				if ( strlen( $payload ) < 75 ) {
 					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 				}
@@ -380,7 +352,7 @@ class Sanitizer_Jpeg {
 				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
-			if ( ! Sanitizer_Xmp::extension_has_location( $prefix . $xmp ) ) {
+			if ( ! Sanitizer_Xmp::extension_has_location( $xmp ) ) {
 				continue;
 			}
 
@@ -478,23 +450,20 @@ class Sanitizer_Jpeg {
 				continue;
 			}
 
-			if ( 0x0422 === $res_id || 0x0423 === $res_id ) {
-				$block_data = Sanitizer_Exif::sanitize_payload( $block_data, 'location' );
-				if ( is_wp_error( $block_data ) ) {
-					return $block_data;
-				}
-			} elseif ( 0x0424 === $res_id ) {
-				$cleaned = Sanitizer_Xmp::strip_location( $block_data );
-				if ( is_wp_error( $cleaned ) ) {
-					return $cleaned;
-				}
-				$block_data = $cleaned;
-			} elseif ( 0x0404 === $res_id ) {
-				$iptc = self::strip_iptc_block( $block_data );
-				if ( is_wp_error( $iptc ) ) {
-					return $iptc;
-				}
-				$block_data = $iptc;
+			switch ( $res_id ) {
+				case 0x0422:
+				case 0x0423:
+					$block_data = Sanitizer_Exif::sanitize_payload( $block_data, 'location' );
+					break;
+				case 0x0424:
+					$block_data = Sanitizer_Xmp::strip_location( $block_data );
+					break;
+				case 0x0404:
+					$block_data = self::strip_iptc_block( $block_data );
+					break;
+			}
+			if ( is_wp_error( $block_data ) ) {
+				return $block_data;
 			}
 
 			$block = $header . pack( 'N', strlen( $block_data ) ) . $block_data;
@@ -510,15 +479,13 @@ class Sanitizer_Jpeg {
 			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
-		$body   = ( $had_prefix ? $prefix : '' ) . $tail;
 		$output = '';
 		$prefix = $had_prefix ? $prefix : '';
-		$data   = $had_prefix ? substr( $body, strlen( $prefix ) ) : $body;
-		do {
-			$part    = substr( $data, 0, 65533 - strlen( $prefix ) );
-			$data    = substr( $data, strlen( $part ) );
-			$output .= self::pack_app_segment( 0xed, $prefix . $part );
-		} while ( '' !== $data );
+		$limit  = 65533 - strlen( $prefix );
+		$length = max( 1, strlen( $tail ) );
+		for ( $offset = 0; $offset < $length; $offset += $limit ) {
+			$output .= self::pack_app_segment( 0xed, $prefix . substr( $tail, $offset, $limit ) );
+		}
 		return $output;
 	}
 
@@ -564,7 +531,7 @@ class Sanitizer_Jpeg {
 	}
 
 	/**
-	 * Find the byte offset after entropy-coded data that ends at EOI.
+	 * Find the boundary after entropy-coded data, including the EOI marker when found.
 	 *
 	 * @since 1.4.0
 	 *
@@ -572,7 +539,7 @@ class Sanitizer_Jpeg {
 	 * @param int    $offset Offset after SOS length field.
 	 * @return int|\WP_Error
 	 */
-	public static function find_entropy_end( string $input, int $offset ) {
+	private static function find_entropy_end( string $input, int $offset ) {
 		$length = strlen( $input );
 		while ( $offset < $length ) {
 			if ( "\xff" !== $input[ $offset ] ) {

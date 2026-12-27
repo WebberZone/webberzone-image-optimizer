@@ -19,17 +19,17 @@ if ( ! defined( 'WPINC' ) ) {
 class Sanitizer_Xmp {
 
 	/**
-	 * Namespace URIs that may carry location fields.
+	 * Location property names by namespace.
 	 *
 	 * @since 1.4.0
-	 * @var array<int, string>
+	 * @var array<string, string[]>
 	 */
-	private const LOCATION_NAMESPACES = array(
-		'http://ns.adobe.com/exif/1.0/',
-		'http://ns.adobe.com/photoshop/1.0/',
-		'http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/',
-		'http://iptc.org/std/Iptc4xmpExt/2008-02-29/',
-		'http://www.dji.com/drone-dji/1.0/',
+	private const LOCATION_PROPERTIES = array(
+		'http://ns.adobe.com/exif/1.0/'               => array(),
+		'http://ns.adobe.com/photoshop/1.0/'          => array( 'City', 'State', 'Country' ),
+		'http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/' => array( 'Location', 'CountryCode' ),
+		'http://iptc.org/std/Iptc4xmpExt/2008-02-29/' => array( 'LocationCreated', 'LocationShown' ),
+		'http://www.dji.com/drone-dji/1.0/'           => array(),
 	);
 
 	/**
@@ -76,39 +76,20 @@ class Sanitizer_Xmp {
 			}
 		}
 
-		$xpath = new \DOMXPath( $document );
-		$xpath->registerNamespace( 'rdf', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#' );
-		$xpath->registerNamespace( 'exif', 'http://ns.adobe.com/exif/1.0/' );
-		$xpath->registerNamespace( 'photoshop', 'http://ns.adobe.com/photoshop/1.0/' );
-		$xpath->registerNamespace( 'ps', 'http://ns.adobe.com/photoshop/1.0/' );
-		$xpath->registerNamespace( 'Iptc4xmpCore', 'http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/' );
-		$xpath->registerNamespace( 'Iptc4xmpExt', 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/' );
-		$xpath->registerNamespace( 'xmpNote', 'http://ns.adobe.com/xmp/note/' );
-		$xpath->registerNamespace( 'drone-dji', 'http://www.dji.com/drone-dji/1.0/' );
-
-		$queries = array(
-			'//*[starts-with(translate(local-name(), "gps", "GPS"), "GPS")]',
-			'//@photoshop:City',
-			'//@photoshop:State',
-			'//@photoshop:Country',
-			'//@ps:City',
-			'//@ps:State',
-			'//@ps:Country',
-			'//photoshop:City',
-			'//photoshop:State',
-			'//photoshop:Country',
-			'//ps:City',
-			'//ps:State',
-			'//ps:Country',
-			'//Iptc4xmpCore:Location',
-			'//Iptc4xmpCore:CountryCode',
-			'//@Iptc4xmpCore:Location',
-			'//@Iptc4xmpCore:CountryCode',
-			'//Iptc4xmpExt:LocationCreated',
-			'//Iptc4xmpExt:LocationShown',
-			'//@Iptc4xmpExt:LocationCreated',
-			'//@Iptc4xmpExt:LocationShown',
-		);
+		$xpath   = new \DOMXPath( $document );
+		$gps     = '*[starts-with(translate(local-name(), "gps", "GPS"), "GPS")]';
+		$queries = array( '//' . $gps, '//@' . $gps );
+		foreach ( self::LOCATION_PROPERTIES as $ns => $properties ) {
+			if ( ! $properties ) {
+				continue;
+			}
+			$prefix = 'location' . count( $queries );
+			$xpath->registerNamespace( $prefix, $ns );
+			foreach ( $properties as $property ) {
+				$queries[] = '//' . $prefix . ':' . $property;
+				$queries[] = '//@' . $prefix . ':' . $property;
+			}
+		}
 
 		foreach ( $queries as $query ) {
 			$nodes = $xpath->query( $query );
@@ -117,18 +98,15 @@ class Sanitizer_Xmp {
 			}
 
 			foreach ( $nodes as $node ) {
+				// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 				if ( $node instanceof \DOMAttr ) {
-					$node->ownerElement->removeAttributeNode( $node ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-					continue;
+					$node->ownerElement->removeAttributeNode( $node );
+				} elseif ( $node->parentNode ) {
+					$node->parentNode->removeChild( $node );
 				}
-				$parent = $node->parentNode; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-				if ( $parent ) {
-					$parent->removeChild( $node );
-				}
+				// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 			}
 		}
-
-		self::strip_location_attributes( $root );
 
 		$output = '';
 		foreach ( $root->childNodes as $child ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
@@ -143,115 +121,20 @@ class Sanitizer_Xmp {
 	}
 
 	/**
-	 * Return true when the string contains an XMP packet declaration.
+	 * Whether an assembled extended XMP packet may contain location fields.
 	 *
 	 * @since 1.4.0
 	 *
-	 * @param string $payload XMP or wrapper bytes.
+	 * @param string $xmp Assembled XML bytes.
 	 * @return bool
 	 */
-	public static function looks_like_xmp( string $payload ): bool {
-		return false !== strpos( $payload, '<?xpacket' ) || false !== strpos( $payload, 'xmpmeta' );
-	}
-
-	/**
-	 * Whether a payload is an Adobe extended-XMP segment prefix.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload Segment body without JPEG wrapper.
-	 * @return bool
-	 */
-	public static function is_extension_segment( string $payload ): bool {
-		return 0 === strpos( $payload, "http://ns.adobe.com/xmp/extension/\0" );
-	}
-
-	/**
-	 * Whether extended XMP likely still carries location metadata.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload Extended segment body.
-	 * @return bool
-	 */
-	public static function extension_has_location( string $payload ): bool {
-		if ( ! self::is_extension_segment( $payload ) ) {
-			return false;
-		}
-
-		$inner = substr( $payload, strlen( "http://ns.adobe.com/xmp/extension/\0" ) );
-		foreach ( self::LOCATION_NAMESPACES as $ns ) {
-			if ( false !== strpos( $inner, $ns ) ) {
+	public static function extension_has_location( string $xmp ): bool {
+		foreach ( array_keys( self::LOCATION_PROPERTIES ) as $ns ) {
+			if ( false !== strpos( $xmp, $ns ) ) {
 				return true;
 			}
 		}
-		if ( false !== stripos( $inner, 'GPS' ) ) {
-			return true;
-		}
 
-		return false;
-	}
-
-	/**
-	 * Remove location attributes from every element in a subtree.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param \DOMNode $node Root node.
-	 * @return void
-	 */
-	private static function strip_location_attributes( \DOMNode $node ): void {
-		if ( $node instanceof \DOMElement ) {
-			$remove = array();
-			foreach ( $node->attributes as $attr ) {
-				// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-				$ns = $attr->namespaceURI ?? '';
-				// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-				$local = $attr->localName ?? $attr->nodeName;
-				if ( self::is_location_attribute( $ns, $local ) ) {
-					$remove[] = $attr;
-				}
-			}
-			foreach ( $remove as $attr ) {
-				$node->removeAttributeNode( $attr );
-			}
-		}
-
-		if ( ! $node->hasChildNodes() ) {
-			return;
-		}
-
-		$children = array();
-		foreach ( $node->childNodes as $child ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-			$children[] = $child;
-		}
-		foreach ( $children as $child ) {
-			self::strip_location_attributes( $child );
-		}
-	}
-
-	/**
-	 * Whether an attribute name is a location field.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $ns_uri Namespace URI.
-	 * @param string $local  Local name.
-	 * @return bool
-	 */
-	private static function is_location_attribute( string $ns_uri, string $local ): bool {
-		if ( 0 === stripos( $local, 'GPS' ) ) {
-			return true;
-		}
-		if ( 'http://ns.adobe.com/photoshop/1.0/' === $ns_uri && in_array( $local, array( 'City', 'State', 'Country' ), true ) ) {
-			return true;
-		}
-		if ( 'http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/' === $ns_uri && in_array( $local, array( 'Location', 'CountryCode' ), true ) ) {
-			return true;
-		}
-		if ( 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/' === $ns_uri && in_array( $local, array( 'LocationCreated', 'LocationShown' ), true ) ) {
-			return true;
-		}
-		return false;
+		return false !== stripos( $xmp, 'GPS' );
 	}
 }
