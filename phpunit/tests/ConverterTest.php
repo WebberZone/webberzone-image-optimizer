@@ -8,6 +8,8 @@
 use WebberZone\Image_Optimizer\Attachment_Meta;
 use WebberZone\Image_Optimizer\Capabilities;
 use WebberZone\Image_Optimizer\Converter;
+use WebberZone\Image_Optimizer\Frontend\Resolver;
+use WebberZone\Image_Optimizer\Sidecar_Ownership;
 use WebberZone\Image_Optimizer\Util\Helpers;
 
 /**
@@ -271,6 +273,38 @@ class ConverterTest extends WP_UnitTestCase
         clearstatcache();
 
         $this->assertSame($now - 60, filemtime($sidecar));
+    }
+
+    public function test_naming_cleanup_rechecks_the_written_file_and_invalidates_the_old_url()
+    {
+        wzio_update_option('sidecar_naming', 'append');
+        $id = $this->create_attachment();
+        $source = get_attached_file($id);
+        $sidecar = Helpers::sidecar_path($source, 'webp');
+        $this->assertNotWPError(Converter::convert_attachment($id, array('formats' => array('webp'), 'force' => true)));
+        $this->assertFileExists($sidecar);
+        $bytes = file_get_contents($sidecar);
+        $url = wp_get_attachment_url($id);
+        $this->assertNotEmpty(Resolver::resolve($url, 'webp'));
+
+        wzio_update_option('sidecar_naming', 'replace');
+        $preview = Sidecar_Ownership::preview(array($id));
+        $this->assertNotEmpty($preview);
+        $this->assertFileExists($sidecar);
+
+        $changed = $bytes;
+        $changed[strlen($changed) - 1] = chr(ord($changed[strlen($changed) - 1]) ^ 1);
+        file_put_contents($sidecar, $changed);
+        $this->assertSame(0, Sidecar_Ownership::remove($preview));
+        $this->assertSame($changed, file_get_contents($sidecar));
+
+        file_put_contents($sidecar, $bytes);
+        $this->assertSame(count($preview), Sidecar_Ownership::remove($preview));
+        $this->assertFileDoesNotExist($sidecar);
+        $this->assertFileExists($source);
+
+        wzio_update_option('sidecar_naming', 'append');
+        $this->assertSame('', Resolver::resolve($url, 'webp'));
     }
 
     /**

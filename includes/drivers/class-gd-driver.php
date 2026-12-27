@@ -163,7 +163,8 @@ class GD_Driver extends Driver {
 				// it exists; calling it indirectly keeps older PHP parseable.
 				return (bool) call_user_func( 'imageavif', $image, $temp, $args['quality'], $avif_speed );
 			},
-			$args['max_bytes']
+			$args['max_bytes'],
+			$args['before_move'] ?? null
 		);
 	}
 }

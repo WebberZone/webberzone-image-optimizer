@@ -375,13 +375,14 @@ class Scanner {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param int   $limit          Maximum IDs to return.
-	 * @param int   $after_id       Only return IDs greater than this.
-	 * @param bool  $only_unhandled Whether to skip attachments that already have a record.
-	 * @param array $overrides Conversion overrides.
+	 * @param int    $limit          Maximum IDs to return.
+	 * @param int    $after_id       Only return IDs greater than this.
+	 * @param bool   $only_unhandled Whether to skip attachments that already have a record.
+	 * @param array  $overrides Conversion overrides.
+	 * @param string $required_meta Only include attachments with this meta key.
 	 * @return array<int, int> Attachment IDs, ascending.
 	 */
-	public static function get_candidate_ids( int $limit = 500, int $after_id = 0, bool $only_unhandled = true, array $overrides = array() ): array {
+	public static function get_candidate_ids( int $limit = 500, int $after_id = 0, bool $only_unhandled = true, array $overrides = array(), string $required_meta = '' ): array {
 		global $wpdb;
 
 		$mimes        = Converter::source_mime_types( Converter::get_args( $overrides )['formats'] );
@@ -395,6 +396,11 @@ class Scanner {
 			$join  = "LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s";
 			$where = 'AND m.post_id IS NULL';
 			$args  = array_merge( array( Attachment_Meta::META_KEY ), $args );
+		}
+
+		if ( '' !== $required_meta ) {
+			$where .= " AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} required WHERE required.post_id = p.ID AND required.meta_key = %s)";
+			$args[] = $required_meta;
 		}
 
 		$args[] = $after_id;

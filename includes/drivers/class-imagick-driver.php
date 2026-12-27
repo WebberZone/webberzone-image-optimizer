@@ -203,7 +203,8 @@ class Imagick_Driver extends Driver {
 					$image->destroy();
 				}
 			},
-			$args['max_bytes']
+			$args['max_bytes'],
+			$args['before_move'] ?? null
 		);
 	}
 }
