@@ -44,7 +44,10 @@ class Sanitizer_Jpeg {
 			return $input;
 		}
 
-		$drop_extension_xmp = 'location' === $mode && self::jpeg_extended_xmp_has_location( $input );
+		$extended = 'location' === $mode ? self::rewrite_extended_xmp( $input ) : array();
+		if ( is_wp_error( $extended ) ) {
+			return $extended;
+		}
 
 		$segments = array();
 		$offset   = 2;
@@ -124,9 +127,14 @@ class Sanitizer_Jpeg {
 					}
 				}
 			} else {
-				if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) && $drop_extension_xmp ) {
-					$offset += $size + 2;
-					continue;
+				if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+					$guid = substr( $payload, 35, 32 );
+					if ( isset( $extended[ $guid ] ) ) {
+						$segments[]                    = $extended[ $guid ]['segments'];
+						$extended[ $guid ]['segments'] = '';
+						$offset                       += $size + 2;
+						continue;
+					}
 				}
 
 				if ( self::is_mpf_app2( $marker, $payload ) ) {
@@ -163,9 +171,12 @@ class Sanitizer_Jpeg {
 				if ( is_wp_error( $edited ) ) {
 					return $edited;
 				}
-				if ( '' !== $edited ) {
-					$segments[] = $edited;
+				if ( 0xe1 === $marker ) {
+					foreach ( $extended as $old_guid => $replacement ) {
+						$edited = str_replace( $old_guid, $replacement['guid'], $edited );
+					}
 				}
+				$segments[] = $edited;
 			}
 
 			$offset += $size + 2;
@@ -231,7 +242,7 @@ class Sanitizer_Jpeg {
 
 		if ( 0xe1 === $marker ) {
 			if ( Sanitizer_Xmp::is_extension_segment( $payload ) ) {
-				return Sanitizer_Xmp::extension_has_location( $payload ) ? '' : $segment;
+				return $segment;
 			}
 			if ( "Exif\0\0" === substr( $payload, 0, 6 ) ) {
 				return self::reduce_exif_segment( $segment, 'location' );
@@ -327,45 +338,85 @@ class Sanitizer_Jpeg {
 	}
 
 	/**
-	 * Whether any extended-XMP APP1 segment in the file references location namespaces.
+	 * Strip location fields from extended XMP, which is split across APP1 segments and keyed by its MD5.
 	 *
 	 * @since 1.4.0
 	 *
 	 * @param string $input JPEG bytes.
-	 * @return bool
+	 * @return array<string, array{guid:string, segments:string}>|\WP_Error Replacements keyed by the old GUID.
 	 */
-	private static function jpeg_extended_xmp_has_location( string $input ): bool {
-		$offset = 2;
-		$length = strlen( $input );
-		$found  = false;
+	private static function rewrite_extended_xmp( string $input ) {
+		$prefix  = "http://ns.adobe.com/xmp/extension/\0";
+		$offset  = 2;
+		$length  = strlen( $input );
+		$packets = array();
 
-		while ( $offset + 4 < $length ) {
-			if ( "\xff" !== $input[ $offset ] ) {
-				break;
-			}
+		while ( $offset + 4 < $length && "\xff" === $input[ $offset ] ) {
 			$marker = ord( $input[ $offset + 1 ] );
 			if ( 0xff === $marker ) {
 				++$offset;
 				continue;
 			}
-			if ( 0xd9 === $marker ) {
-				break;
-			}
-			if ( 0xda === $marker ) {
-				break;
-			}
 			$size = ( ord( $input[ $offset + 2 ] ) << 8 ) + ord( $input[ $offset + 3 ] );
-			if ( $size < 2 || $offset + $size + 2 > $length ) {
+			if ( 0xd9 === $marker || 0xda === $marker || $size < 2 || $offset + $size + 2 > $length ) {
 				break;
 			}
 			$payload = substr( $input, $offset + 4, $size - 2 );
-			if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) && Sanitizer_Xmp::extension_has_location( $payload ) ) {
-				$found = true;
+			if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+				if ( strlen( $payload ) < 75 ) {
+					return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				}
+				$guid                     = substr( $payload, 35, 32 );
+				$packets[ $guid ]['size'] = unpack( 'N', substr( $payload, 67, 4 ) )[1];
+				$start                    = unpack( 'N', substr( $payload, 71, 4 ) )[1];
+				if ( isset( $packets[ $guid ]['parts'][ $start ] ) ) {
+					return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				}
+				$packets[ $guid ]['parts'][ $start ] = substr( $payload, 75 );
 			}
 			$offset += $size + 2;
 		}
 
-		return $found;
+		$replacements = array();
+		foreach ( $packets as $guid => $packet ) {
+			ksort( $packet['parts'] );
+			$xmp      = implode( '', $packet['parts'] );
+			$expected = 0;
+			foreach ( $packet['parts'] as $start => $part ) {
+				if ( $start !== $expected ) {
+					return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				}
+				$expected += strlen( $part );
+			}
+			if ( $expected !== $packet['size'] ) {
+				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			}
+
+			if ( ! Sanitizer_Xmp::extension_has_location( $prefix . $xmp ) ) {
+				continue;
+			}
+
+			$cleaned = Sanitizer_Xmp::strip_location( $xmp );
+			if ( is_wp_error( $cleaned ) ) {
+				return $cleaned;
+			}
+
+			$new_guid = strtoupper( md5( $cleaned ) );
+			$segments = '';
+			foreach ( str_split( $cleaned, 65458 ) as $index => $part ) {
+				$segment = self::pack_app_segment( 0xe1, $prefix . $new_guid . pack( 'NN', strlen( $cleaned ), $index * 65458 ) . $part );
+				if ( is_wp_error( $segment ) ) {
+					return $segment;
+				}
+				$segments .= $segment;
+			}
+			$replacements[ $guid ] = array(
+				'guid'     => $new_guid,
+				'segments' => $segments,
+			);
+		}
+
+		return $replacements;
 	}
 
 	/**
@@ -439,7 +490,7 @@ class Sanitizer_Jpeg {
 				continue;
 			}
 
-			if ( 0x0422 === $res_id ) {
+			if ( 0x0422 === $res_id || 0x0423 === $res_id ) {
 				$block_data = self::sanitize_photoshop_exif( $block_data );
 				if ( is_wp_error( $block_data ) ) {
 					return $block_data;

@@ -193,7 +193,9 @@ class Sanitizer_Exif {
 			$tag_id = (int) $tag['tag'];
 			if ( 0x8825 === $tag_id ) {
 				$gps  = unpack( $long . 'off', substr( $raw, 8, 4 ) );
-				$tiff = substr_replace( $tiff, str_repeat( "\0", 12 ), $entry, 12 );
+				$tiff = self::remove_ifd_entry( $tiff, $start, $i, $entries, $short );
+				--$entries;
+				--$i;
 				if ( $gps && (int) $gps['off'] >= 8 ) {
 					$zeroed = self::zero_gps_ifd( $tiff, (int) $gps['off'], $short, $long );
 					if ( is_wp_error( $zeroed ) ) {
@@ -218,18 +220,18 @@ class Sanitizer_Exif {
 			}
 		}
 
+		$next_ifd = 0;
+		if ( $root ) {
+			$next     = unpack( $long . 'next', substr( $tiff, $start + $entries * 12, 4 ) );
+			$next_ifd = $next ? (int) $next['next'] : 0;
+		}
+
 		if ( $thumb_off > 0 && $thumb_len > 0 ) {
 			$cleaned = self::sanitize_embedded_jpeg( $tiff, $thumb_off, $thumb_len );
 			if ( is_wp_error( $cleaned ) ) {
 				return $cleaned;
 			}
 			$tiff = $cleaned;
-		}
-
-		$next_ifd = 0;
-		if ( $root ) {
-			$next     = unpack( $long . 'next', substr( $tiff, $start + $entries * 12, 4 ) );
-			$next_ifd = $next ? (int) $next['next'] : 0;
 		}
 
 		if ( $next_ifd > 0 ) {
@@ -392,7 +394,9 @@ class Sanitizer_Exif {
 			}
 			$tag_id = (int) $tag['tag'];
 			if ( 0x0201 === $tag_id || 0x0202 === $tag_id ) {
-				$tiff = substr_replace( $tiff, str_repeat( "\0", 12 ), $entry, 12 );
+				$tiff = self::remove_ifd_entry( $tiff, $start, $i, $entries, $short );
+				--$entries;
+				--$i;
 			}
 		}
 
@@ -404,6 +408,27 @@ class Sanitizer_Exif {
 		}
 
 		return $tiff;
+	}
+
+	/**
+	 * Remove one IFD entry, closing the gap so readers see no empty tag.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $tiff    TIFF bytes.
+	 * @param int    $start   Offset of the first entry.
+	 * @param int    $index   Entry to remove.
+	 * @param int    $entries Current entry count.
+	 * @param string $short   Short pack code.
+	 * @return string
+	 */
+	private static function remove_ifd_entry( string $tiff, int $start, int $index, int $entries, string $short ): string {
+		$entry = $start + $index * 12;
+		$end   = min( strlen( $tiff ), $start + $entries * 12 + 4 );
+		$rest  = substr( $tiff, $entry + 12, $end - $entry - 12 );
+		$tiff  = substr_replace( $tiff, $rest . str_repeat( "\0", 12 ), $entry, $end - $entry );
+
+		return substr_replace( $tiff, pack( $short, $entries - 1 ), $start - 2, 2 );
 	}
 
 	/**

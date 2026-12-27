@@ -26,6 +26,13 @@ class Sanitizer {
 	public const MAX_SANITIZE_BYTES = 52428800;
 
 	/**
+	 * Peak memory used as a multiple of the file size.
+	 *
+	 * @since 1.4.0
+	 */
+	private const MEMORY_FACTOR = 4;
+
+	/**
 	 * Normalize a stored mode to a supported value.
 	 *
 	 * @since 1.4.0
@@ -58,6 +65,11 @@ class Sanitizer {
 
 		if ( strlen( $data ) > self::MAX_SANITIZE_BYTES ) {
 			return new \WP_Error( 'wzio_metadata_size', __( 'Images over 50 MB cannot have their metadata removed. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
+		}
+
+		// The file is already in memory, so one multiple less is needed than from disk.
+		if ( ! self::has_memory_for( strlen( $data ) * ( self::MEMORY_FACTOR - 1 ) ) ) {
+			return self::memory_error();
 		}
 
 		$type = self::detect_type( $data );
@@ -117,6 +129,12 @@ class Sanitizer {
 			return new \WP_Error( 'wzio_metadata_size', __( 'Images over 50 MB cannot have their metadata removed. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
 		}
 
+		if ( ! self::has_memory_for( $size * self::MEMORY_FACTOR ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $handle );
+			return self::memory_error();
+		}
+
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
 		$data = stream_get_contents( $handle, -1, 0 );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
@@ -141,6 +159,38 @@ class Sanitizer {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether enough memory is available, raising the limit the way WordPress does for images if not.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int $bytes Additional bytes required.
+	 * @return bool
+	 */
+	private static function has_memory_for( int $bytes ): bool {
+		$needed = memory_get_usage( true ) + $bytes + 2097152;
+		$limit  = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+		if ( $limit <= 0 || $needed <= $limit ) {
+			return true;
+		}
+
+		wp_raise_memory_limit( 'image' );
+		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+
+		return $limit <= 0 || $needed <= $limit;
+	}
+
+	/**
+	 * Error for an image too large to process in the available memory.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return \WP_Error
+	 */
+	private static function memory_error(): \WP_Error {
+		return new \WP_Error( 'wzio_metadata_memory', __( 'The image was not uploaded because the server does not have enough memory to remove its metadata. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
 	}
 
 	/**

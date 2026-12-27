@@ -108,8 +108,6 @@ class Sanitizer_Xmp {
 			'//Iptc4xmpExt:LocationShown',
 			'//@Iptc4xmpExt:LocationCreated',
 			'//@Iptc4xmpExt:LocationShown',
-			'//xmpNote:HasExtendedXMP',
-			'//@xmpNote:HasExtendedXMP',
 		);
 
 		foreach ( $queries as $query ) {
@@ -254,10 +252,6 @@ class Sanitizer_Xmp {
 		if ( 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/' === $ns_uri && in_array( $local, array( 'LocationCreated', 'LocationShown' ), true ) ) {
 			return true;
 		}
-		if ( 'http://ns.adobe.com/xmp/note/' === $ns_uri && 'HasExtendedXMP' === $local ) {
-			return true;
-		}
-
 		return false;
 	}
 }
