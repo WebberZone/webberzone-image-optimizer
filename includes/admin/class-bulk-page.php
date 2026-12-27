@@ -304,6 +304,8 @@ class Bulk_Page {
 	/**
 	 * Preview or confirm one bounded page of previous-convention copies.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @return void
 	 */
 	private function render_naming_cleanup(): void {
@@ -374,6 +376,8 @@ class Bulk_Page {
 
 	/**
 	 * Render a cleanup form with a cursor and optional confirmation of the preview.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param string $action Cleanup step.
 	 * @param int    $after Attachment cursor.

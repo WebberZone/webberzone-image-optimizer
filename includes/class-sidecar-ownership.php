@@ -27,6 +27,8 @@ class Sidecar_Ownership {
 	/**
 	 * Capture the encoder's actual output and record it only after placement.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @param Driver $driver Encoder.
 	 * @param int    $id Attachment ID.
 	 * @param string $source Source path.
@@ -80,6 +82,8 @@ class Sidecar_Ownership {
 	/**
 	 * Collect eligible files for one page of attachment IDs.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @param int[] $ids Attachment IDs.
 	 * @return array Eligible entries and their current sizes.
 	 */
@@ -103,6 +107,8 @@ class Sidecar_Ownership {
 
 	/**
 	 * Delete only the files shown in the preview and still eligible under lock.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param array $candidates Preview entries.
 	 * @return int Number of files removed.
@@ -139,6 +145,8 @@ class Sidecar_Ownership {
 	/**
 	 * Check the saved convention again without relying on an options cache.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @return bool Whether the saved and effective choices still agree.
 	 */
 	private static function naming_is_current(): bool {
@@ -154,6 +162,8 @@ class Sidecar_Ownership {
 
 	/**
 	 * Resolve an inactive, unreferenced sidecar with intact provenance.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param array $entry Ownership record.
 	 * @param array $entries Ownership records for the same attachment.
@@ -182,6 +192,8 @@ class Sidecar_Ownership {
 
 	/**
 	 * Check whether another source could use this destination under the active convention.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param string $path Sidecar path.
 	 * @param array  $entry Ownership record.
@@ -218,6 +230,8 @@ class Sidecar_Ownership {
 
 	/**
 	 * A matching, unreferenced sibling from the same encode convention is also a sidecar.
+	 *
+	 * @since 1.4.0
 	 *
 	 * @param string $path Possible source file.
 	 * @param array  $entry Current ownership record.

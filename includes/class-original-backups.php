@@ -37,6 +37,8 @@ class Original_Backups {
 	/**
 	 * Check whether an attachment has any backup records to restore.
 	 *
+	 * @since 1.4.0
+	 *
 	 * @param int $id Attachment ID.
 	 * @return bool Whether a backup has been recorded.
 	 */

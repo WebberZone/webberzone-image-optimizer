@@ -100,7 +100,7 @@ class Upload_Metadata {
 			return $data;
 		}
 
-		if ( ! Sanitizer::is_supported_image_header( substr( $bits, 0, 12 ) ) ) {
+		if ( 'unknown' === Sanitizer::type_from_header( $bits ) ) {
 			return $data;
 		}
 

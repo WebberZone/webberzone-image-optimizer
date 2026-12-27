@@ -132,14 +132,7 @@ class Sanitizer_Png {
 	private static function sanitize_text( string $type, string $payload ) {
 		$nul = strpos( $payload, "\0" );
 		if ( false !== $nul && 'XML:com.adobe.xmp' === substr( $payload, 0, $nul ) ) {
-			switch ( $type ) {
-				case 'iTXt':
-					return self::strip_xmp_itxt( $payload );
-				case 'zTXt':
-					return self::strip_xmp_ztext( $payload );
-				default:
-					return self::strip_xmp_text( $payload );
-			}
+			return self::strip_text_xmp( $type, $payload, $nul );
 		}
 		if ( 'iTXt' === $type && 'XML:com.adobe.xmp' === $payload ) {
 			return Sanitizer::verification_error( 'wzio_metadata_png' );
@@ -168,178 +161,57 @@ class Sanitizer_Png {
 	}
 
 	/**
-	 * Strip location from XMP held in iTXt.
+	 * Sanitize XMP in PNG text chunks, preserving the original text header.
 	 *
 	 * @since 1.4.0
 	 *
-	 * @param string $payload iTXt bytes.
+	 * @param string $type    Text chunk type.
+	 * @param string $payload Chunk bytes.
+	 * @param int    $nul     Offset of the keyword terminator.
 	 * @return string|\WP_Error
 	 */
-	private static function strip_xmp_itxt( string $payload ) {
-		$parsed = self::parse_itxt( $payload );
-		if ( is_wp_error( $parsed ) ) {
-			return $parsed;
-		}
-
-		$cleaned = Sanitizer_Xmp::strip_location( $parsed['text'] );
-		if ( is_wp_error( $cleaned ) ) {
-			return $cleaned;
-		}
-
-		return self::pack_itxt(
-			$parsed['keyword'],
-			$parsed['compressed'],
-			$parsed['method'],
-			$parsed['language'],
-			$parsed['translated'],
-			$cleaned
-		);
-	}
-
-	/**
-	 * Parse an iTXt chunk payload.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload iTXt bytes.
-	 * @return array<string, mixed>|\WP_Error
-	 */
-	private static function parse_itxt( string $payload ) {
-		$keyword_end = strpos( $payload, "\0" );
-		if ( false === $keyword_end || $keyword_end + 3 > strlen( $payload ) ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
-		}
-
-		$compressed = $payload[ $keyword_end + 1 ];
-		$method     = $payload[ $keyword_end + 2 ];
-		$pos        = $keyword_end + 3;
-		$lang_end   = strpos( $payload, "\0", $pos );
-		if ( false === $lang_end ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
-		}
-		$trans_end = strpos( $payload, "\0", $lang_end + 1 );
-		if ( false === $trans_end ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
-		}
-
-		$text = substr( $payload, $trans_end + 1 );
-		if ( "\x01" === $compressed ) {
-			$text = self::inflate_png_text( $text );
-			if ( is_wp_error( $text ) ) {
-				return $text;
-			}
-		}
-
-		return array(
-			'keyword'    => substr( $payload, 0, $keyword_end ),
-			'compressed' => $compressed,
-			'method'     => $method,
-			'language'   => substr( $payload, $pos, $lang_end - $pos ),
-			'translated' => substr( $payload, $lang_end + 1, $trans_end - $lang_end - 1 ),
-			'text'       => $text,
-		);
-	}
-
-	/**
-	 * Pack an iTXt chunk payload.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $keyword    Keyword.
-	 * @param string $compressed Compression flag byte.
-	 * @param string $method     Compression method byte.
-	 * @param string $language   Language tag.
-	 * @param string $translated Translated keyword.
-	 * @param string $text       Text payload.
-	 * @return string|\WP_Error
-	 */
-	private static function pack_itxt( string $keyword, string $compressed, string $method, string $language, string $translated, string $text ) {
-		if ( "\x01" === $compressed ) {
-			$deflated = gzcompress( $text );
-			if ( false === $deflated ) {
+	private static function strip_text_xmp( string $type, string $payload, int $nul ) {
+		$offset     = $nul + 1;
+		$compressed = 'zTXt' === $type;
+		if ( 'iTXt' === $type ) {
+			if ( $offset + 2 > strlen( $payload ) ) {
 				return Sanitizer::verification_error( 'wzio_metadata_png' );
 			}
-			$text = $deflated;
+
+			$compressed = "\x01" === $payload[ $offset ];
+			$language   = strpos( $payload, "\0", $offset + 2 );
+			$translated = false === $language ? false : strpos( $payload, "\0", $language + 1 );
+			if ( false === $translated ) {
+				return Sanitizer::verification_error( 'wzio_metadata_png' );
+			}
+			$offset = $translated + 1;
+		} elseif ( $compressed ) {
+			if ( $offset >= strlen( $payload ) ) {
+				return Sanitizer::verification_error( 'wzio_metadata_png' );
+			}
+			++$offset;
 		}
 
-		return $keyword . "\0" . $compressed . $method . $language . "\0" . $translated . "\0" . $text;
-	}
-
-	/**
-	 * Inflate zlib-compressed PNG text with a size cap.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $data Compressed bytes.
-	 * @return string|\WP_Error
-	 */
-	private static function inflate_png_text( string $data ) {
-		if ( ! function_exists( 'zlib_decode' ) ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
+		$text = substr( $payload, $offset );
+		if ( $compressed ) {
+			$text = function_exists( 'zlib_decode' ) ? @zlib_decode( $text, self::MAX_TEXT_INFLATE ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( false === $text ) {
+				return Sanitizer::verification_error( 'wzio_metadata_png' );
+			}
 		}
 
-		$inflated = @zlib_decode( $data, self::MAX_TEXT_INFLATE ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-		if ( false === $inflated ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
+		$text = Sanitizer_Xmp::strip_location( $text );
+		if ( is_wp_error( $text ) ) {
+			return $text;
 		}
 
-		return $inflated;
-	}
-
-	/**
-	 * Strip location fields from uncompressed tEXt XMP.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload tEXt bytes.
-	 * @return string|\WP_Error
-	 */
-	private static function strip_xmp_text( string $payload ) {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
+		if ( $compressed ) {
+			$text = gzcompress( $text );
+			if ( false === $text ) {
+				return Sanitizer::verification_error( 'wzio_metadata_png' );
+			}
 		}
 
-		$xmp     = substr( $payload, $nul + 1 );
-		$cleaned = Sanitizer_Xmp::strip_location( $xmp );
-		if ( is_wp_error( $cleaned ) ) {
-			return $cleaned;
-		}
-
-		return substr( $payload, 0, $nul + 1 ) . $cleaned;
-	}
-
-	/**
-	 * Strip location from zTXt XMP or return empty to drop the chunk.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt bytes.
-	 * @return string|\WP_Error
-	 */
-	private static function strip_xmp_ztext( string $payload ) {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul || $nul + 2 > strlen( $payload ) ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
-		}
-
-		$prefix  = substr( $payload, 0, $nul + 2 );
-		$deflate = substr( $payload, $nul + 2 );
-		$xmp     = self::inflate_png_text( $deflate );
-		if ( is_wp_error( $xmp ) ) {
-			return $xmp;
-		}
-
-		$cleaned = Sanitizer_Xmp::strip_location( $xmp );
-		if ( is_wp_error( $cleaned ) ) {
-			return $cleaned;
-		}
-
-		$compressed = gzcompress( $cleaned );
-		if ( false === $compressed ) {
-			return Sanitizer::verification_error( 'wzio_metadata_png' );
-		}
-
-		return $prefix . $compressed;
+		return substr( $payload, 0, $offset ) . $text;
 	}
 }
