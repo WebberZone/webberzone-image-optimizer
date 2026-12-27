@@ -68,6 +68,28 @@ class Queue {
 	const MAX_ATTEMPTS = 3;
 
 	/**
+	 * Clear previous skips and errors when the worker claims the attachment.
+	 *
+	 * @var int
+	 */
+	const RETRY_MODE = 4;
+
+	/**
+	 * Low bits of reencode hold the active conversion mode.
+	 *
+	 * @var int
+	 */
+	const MODE_MASK = 7;
+
+	/**
+	 * Follow-up flags request a new pass without changing a worker's claim.
+	 *
+	 * @var int
+	 */
+	private const NEXT_REQUEUE = 8;
+	private const NEXT_RETRY   = 16;
+
+	/**
 	 * Add attachments, resetting existing rows only when requeued.
 	 *
 	 * @since 1.0.0
@@ -81,12 +103,43 @@ class Queue {
 	 * @return int Number of rows written.
 	 */
 	public static function add( array $attachment_ids, bool $requeue = false, bool $reencode = false, bool $outdated = false ): int {
+		$mode   = $reencode ? 1 : ( $outdated ? 2 : 0 );
+		$result = self::write( $attachment_ids, $requeue, $mode );
+
+		return false === $result ? 0 : $result;
+	}
+
+	/**
+	 * Queue a bounded page of retry candidates.
+	 *
+	 * @param int[] $attachment_ids Attachment IDs.
+	 * @param bool  $clear_results Whether the worker should clear existing skips and errors.
+	 * @return bool Whether the queue write succeeded.
+	 */
+	public static function add_retry_candidates( array $attachment_ids, bool $clear_results ): bool {
+		return false !== self::write( $attachment_ids, true, $clear_results ? self::RETRY_MODE : 0, true );
+	}
+
+	/**
+	 * Write queue rows.
+	 *
+	 * @param int[] $attachment_ids Attachment IDs.
+	 * @param bool  $requeue Whether to reset existing rows.
+	 * @param int   $mode Conversion mode.
+	 * @param bool  $keep_claimed Whether to defer changes to rows managed by a worker.
+	 * @return int|false Affected rows, or false on failure.
+	 */
+	private static function write( array $attachment_ids, bool $requeue, int $mode, bool $keep_claimed = false ) {
 		global $wpdb;
 
 		$attachment_ids = array_values( array_unique( array_filter( array_map( 'intval', $attachment_ids ) ) ) );
 
-		if ( empty( $attachment_ids ) || ! Database::is_installed() ) {
+		if ( empty( $attachment_ids ) ) {
 			return 0;
+		}
+
+		if ( ! Database::is_installed() ) {
+			return false;
 		}
 
 		$attachment_ids = self::filter_sources( $attachment_ids );
@@ -94,7 +147,6 @@ class Queue {
 			return 0;
 		}
 
-		$mode  = $reencode ? 1 : ( $outdated ? 2 : 0 );
 		$table = Database::get_table();
 		$now   = current_time( 'mysql' );
 		$rows  = array();
@@ -107,13 +159,20 @@ class Queue {
 
 		$values = implode( ',', $rows );
 
-		// Only name the column when it is needed, so a queue write before the schema upgrade still succeeds.
+		// Omit reencode from plain inserts so they can run before the schema upgrade.
 		$columns = $mode ? ', reencode' : '';
 		$sql     = "INSERT INTO `{$table}` (attachment_id, status, attempts, saved, error, created, updated{$columns}) VALUES {$values} ";
 
 		if ( $requeue ) {
-			// A pending full re-encode outranks an outdated-only one; this must run before status is overwritten.
-			$sql .= 'ON DUPLICATE KEY UPDATE ' . ( $mode ? "reencode = IF( reencode = 1 AND status = 'pending', 1, VALUES(reencode) ), " : '' ) . 'status = VALUES(status), attempts = 0, error = VALUES(error), updated = VALUES(updated)';
+			// A pending force or outdated pass can also clear retryable results.
+			$keep     = $keep_claimed ? "status = 'processing'" : 'FALSE';
+			$on_retry = $mode ? "IF( status = 'pending', reencode | VALUES(reencode), VALUES(reencode) )" : 'reencode';
+			$next     = self::RETRY_MODE === $mode ? self::NEXT_RETRY : self::NEXT_REQUEUE;
+			$sql     .= 'ON DUPLICATE KEY UPDATE ';
+			if ( $keep_claimed || $mode ) {
+				$sql .= "reencode = IF( {$keep}, reencode | {$next}, {$on_retry} ), ";
+			}
+			$sql .= "attempts = IF( {$keep}, attempts, 0 ), error = IF( {$keep}, error, VALUES(error) ), updated = IF( {$keep}, updated, VALUES(updated) ), status = IF( {$keep}, status, VALUES(status) )";
 		} else {
 			// Touching `id` is the standard no-op that keeps a duplicate from erroring.
 			$sql .= 'ON DUPLICATE KEY UPDATE id = id';
@@ -122,9 +181,11 @@ class Queue {
      // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$result = $wpdb->query( $sql );
 
-		self::flush_counts();
+		if ( $result > 0 ) {
+			self::flush_counts();
+		}
 
-		return false === $result ? 0 : (int) $result;
+		return false === $result ? false : (int) $result;
 	}
 
 	/**
@@ -319,48 +380,39 @@ class Queue {
 			return;
 		}
 
-		$table = Database::get_table();
+		$failed     = (int) ( self::FAILED === $status );
+		$followup   = self::NEXT_REQUEUE;
+		$retry      = self::NEXT_RETRY;
+		$retry_mode = self::RETRY_MODE;
 
-		if ( self::FAILED === $status ) {
-         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$attempts = (int) $wpdb->get_var( $wpdb->prepare( "SELECT attempts FROM `{$table}` WHERE id = %d", $id ) );
-
-			// Put it back in line until the retry budget runs out.
-			$status = ( $attempts + 1 ) < self::MAX_ATTEMPTS ? self::PENDING : self::FAILED;
-
-         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$wpdb->query(
-				$wpdb->prepare(
-					"UPDATE `{$table}` SET status = %s, attempts = attempts + 1, error = %s, updated = %s, reencode = IF( %s = 'pending', reencode, 0 ) WHERE id = %d",
-					$status,
-					mb_substr( $error, 0, 250 ),
-					current_time( 'mysql' ),
-					$status,
-					$id
-				)
-			);
-         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
-
-			self::flush_counts();
-
-			return;
-		}
-
-     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$table,
-			array(
-				'status'       => $status,
-				'source_bytes' => $source,
-				'saved'        => $saved,
-				'error'        => mb_substr( $error, 0, 250 ),
-				'updated'      => current_time( 'mysql' ),
-				'reencode'     => 0,
-			),
-			array( 'id' => $id ),
-			array( '%s', '%d', '%d', '%s', '%s', '%d' ),
-			array( '%d' )
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET
+				 status = CASE WHEN reencode >= {$followup} OR (%d AND attempts + 1 < %d) THEN %s ELSE %s END,
+				 attempts = IF(reencode >= {$followup}, 0, attempts + %d),
+				 error = IF(reencode >= {$followup}, '', %s),
+				 saved = IF(%d, saved, %d), source_bytes = IF(%d, source_bytes, %d),
+				 updated = %s,
+				 reencode = CASE WHEN reencode >= {$retry} THEN {$retry_mode} WHEN reencode >= {$followup} THEN 0 WHEN status = %s THEN reencode ELSE 0 END
+				 WHERE id = %d",
+				Database::get_table(),
+				$failed,
+				self::MAX_ATTEMPTS,
+				self::PENDING,
+				$status,
+				$failed,
+				mb_substr( $error, 0, 250 ),
+				$failed,
+				$saved,
+				$failed,
+				$source,
+				current_time( 'mysql' ),
+				self::PENDING,
+				$id
+			)
 		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		self::flush_counts();
 	}
@@ -380,16 +432,19 @@ class Queue {
 			return 0;
 		}
 
-		$table  = Database::get_table();
-		$cutoff = gmdate( 'Y-m-d H:i:s', (int) current_time( 'timestamp' ) - $older_than_seconds ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested
-		$now    = current_time( 'mysql' );
+		$table      = Database::get_table();
+		$cutoff     = gmdate( 'Y-m-d H:i:s', (int) current_time( 'timestamp' ) - $older_than_seconds ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested
+		$now        = current_time( 'mysql' );
+		$followup   = self::NEXT_REQUEUE;
+		$retry      = self::NEXT_RETRY;
+		$retry_mode = self::RETRY_MODE;
 
      // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		// A worker killed mid-row never reported its attempt. Counting it here is what
 		// stops an image that kills every worker from being claimed forever.
 		$exhausted = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE `{$table}` SET status = %s, attempts = attempts + 1, error = %s, updated = %s WHERE status = %s AND updated < %s AND attempts + 1 >= %d",
+				"UPDATE `{$table}` SET status = %s, attempts = attempts + 1, error = %s, updated = %s WHERE status = %s AND updated < %s AND attempts + 1 >= %d AND reencode < {$followup}",
 				self::FAILED,
 				__( 'The worker stopped before this image finished.', 'webberzone-image-optimizer' ),
 				$now,
@@ -401,7 +456,8 @@ class Queue {
 
 		$released = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE `{$table}` SET status = %s, attempts = attempts + 1, updated = %s WHERE status = %s AND updated < %s",
+				"UPDATE `{$table}` SET status = %s, attempts = IF(reencode >= {$followup}, 0, attempts + 1), updated = %s,
+				 reencode = CASE WHEN reencode >= {$retry} THEN {$retry_mode} WHEN reencode >= {$followup} THEN 0 ELSE reencode END WHERE status = %s AND updated < %s",
 				self::PENDING,
 				$now,
 				self::PROCESSING,
@@ -518,6 +574,24 @@ class Queue {
 	}
 
 	/**
+	 * Count pending and processing rows using the status index.
+	 *
+	 * @return int Rows that still need work.
+	 */
+	public static function count_remaining(): int {
+		global $wpdb;
+
+		if ( ! Database::is_installed() ) {
+			return 0;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s)', Database::get_table(), self::PENDING, self::PROCESSING )
+		);
+	}
+
+	/**
 	 * Whether any row is waiting to be processed.
 	 *
 	 * @since 1.0.0
@@ -525,9 +599,40 @@ class Queue {
 	 * @return bool True when work remains.
 	 */
 	public static function has_pending(): bool {
-		$counts = self::get_counts();
+		global $wpdb;
 
-		return $counts[ self::PENDING ] > 0 || $counts[ self::PROCESSING ] > 0;
+		if ( ! Database::is_installed() ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT 1 FROM %i WHERE status IN (%s, %s) LIMIT 1', Database::get_table(), self::PENDING, self::PROCESSING )
+		);
+	}
+
+	/**
+	 * Add previously unseen attachments from a frontend request.
+	 *
+	 * @param int[] $ids Attachment IDs from this request.
+	 * @return int Rows added.
+	 */
+	public static function add_new( array $ids ): int {
+		global $wpdb;
+
+		if ( ! $ids || ! Database::is_installed() ) {
+			return 0;
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$existing = $wpdb->get_col(
+			$wpdb->prepare( "SELECT attachment_id FROM %i WHERE attachment_id IN ({$placeholders})", array_merge( array( Database::get_table() ), $ids ) )
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+		return self::add( array_diff( $ids, $existing ) );
 	}
 
 	/**

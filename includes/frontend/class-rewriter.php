@@ -268,27 +268,39 @@ class Rewriter {
 			return $html;
 		}
 
-		$tags  = new Tag_Span_Processor( $html );
-		$depth = 0;
-		$spans = array();
+		$tags   = new Tag_Span_Processor( $html );
+		$depth  = 0;
+		$offset = 0;
+		$parts  = array();
 
-		// The HTML API skips comments, scripts and other raw text that a regex would match.
 		while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
 			if ( 'PICTURE' === $tags->get_tag() ) {
 				$depth = max( 0, $depth + ( $tags->is_tag_closer() ? -1 : 1 ) );
 			} elseif ( 0 === $depth && 'IMG' === $tags->get_tag() ) {
 				$span = $tags->get_tag_span();
-				if ( null !== $span ) {
-					$spans[] = $span;
+				if ( null === $span ) {
+					continue;
+				}
+
+				list( $start, $length ) = $span;
+				$image                  = substr( $html, $start, $length );
+				$replacement            = $this->wrap( $image, 0 );
+
+				if ( $replacement !== $image ) {
+					$parts[] = substr( $html, $offset, $start - $offset );
+					$parts[] = $replacement;
+					$offset  = $start + $length;
 				}
 			}
 		}
 
-		foreach ( array_reverse( $spans ) as $span ) {
-			$html = substr_replace( $html, $this->wrap( substr( $html, $span[0], $span[1] ), 0 ), $span[0], $span[1] );
+		if ( ! $parts ) {
+			return $html;
 		}
 
-		return $html;
+		$parts[] = substr( $html, $offset );
+
+		return implode( '', $parts );
 	}
 
 	/**
@@ -537,7 +549,7 @@ class Rewriter {
 			return;
 		}
 
-		Queue::add( $ids );
+		Queue::add_new( $ids );
 		Processor::maybe_schedule();
 	}
 }

@@ -148,6 +148,9 @@ class Converter {
 					if ( ! empty( $overrides['originals_explicit'] ) ) {
 						delete_post_meta( $attachment_id, '_wzio_originals_restored' );
 					}
+					if ( ! empty( $overrides['retry'] ) ) {
+						Attachment_Meta::clear_retryable( $attachment_id );
+					}
 					$result = self::convert_attachment_locked( $attachment_id, $overrides, $meta );
 				} finally {
 					$saved = Original_Optimizer::update_metadata( $attachment_id );

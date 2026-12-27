@@ -10,6 +10,7 @@ namespace WebberZone\Image_Optimizer\Admin;
 use WebberZone\Image_Optimizer\Cron_Health;
 use WebberZone\Image_Optimizer\Database;
 use WebberZone\Image_Optimizer\Processor;
+use WebberZone\Image_Optimizer\Scanner;
 
 if ( ! defined( 'WPINC' ) ) {
 	exit;
@@ -34,6 +35,7 @@ class Deactivator {
 		if ( $network_wide && is_multisite() ) {
 			foreach ( Database::get_site_ids() as $site_id ) {
 				switch_to_blog( $site_id );
+				Scanner::pause_requeues();
 				Processor::unschedule();
 				Cron_Health::forget();
 				restore_current_blog();
@@ -42,6 +44,7 @@ class Deactivator {
 			return;
 		}
 
+		Scanner::pause_requeues();
 		Processor::unschedule();
 		Cron_Health::forget();
 	}

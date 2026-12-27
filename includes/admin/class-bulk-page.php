@@ -450,7 +450,7 @@ class Bulk_Page {
 			'total'                => Scanner::count_candidates(),
 			// Images queued again still carry a record, so they would be counted twice.
 			'optimized'            => max( 0, Scanner::count_optimized() - Queue::count_requeued() ),
-			'remaining'            => Processor::get_remaining(),
+			'remaining'            => (int) $counts[ Queue::PENDING ] + (int) $counts[ Queue::PROCESSING ],
 			'done'                 => (int) $counts[ Queue::DONE ] + (int) $counts[ Queue::SKIPPED ],
 			'original_saved_human' => Helpers::format_bytes( $originals['saved'] ),
 			'backup_bytes_human'   => Helpers::format_bytes( $originals['bytes'] ),
@@ -463,6 +463,27 @@ class Bulk_Page {
 			'source_human'         => Helpers::format_bytes( $source ),
 			'saved_percent'        => $source > 0 ? round( ( $saved / $source ) * 100, 1 ) : 0.0,
 		);
+	}
+
+	/**
+	 * Refresh expensive dashboard totals at most every ten seconds during a run.
+	 *
+	 * @param bool $finished Whether to show final totals.
+	 * @return array<string, mixed> Dashboard stats.
+	 */
+	private static function get_progress_stats( bool $finished ): array {
+		if ( $finished ) {
+			delete_transient( 'wzio_bulk_stats' );
+			return self::get_stats();
+		}
+
+		$stats = get_transient( 'wzio_bulk_stats' );
+		if ( ! is_array( $stats ) ) {
+			$stats = self::get_stats();
+			set_transient( 'wzio_bulk_stats', $stats, 10 );
+		}
+
+		return $stats;
 	}
 
 	/**
@@ -524,15 +545,12 @@ class Bulk_Page {
 
 		if ( 0 === $after_id ) {
 			Scanner::flush_counts();
-
-			if ( $retry ) {
-				Scanner::requeue_retryable();
-			}
 		}
 
-		$pass = Scanner::enqueue_batch( $after_id, $force, null, $outdated );
+		$pass = Scanner::enqueue_batch( $after_id, $force, null, $outdated, $retry );
 
-		wp_send_json_success( array_merge( self::get_stats(), $pass ) );
+		$pass['remaining'] = Processor::get_remaining();
+		wp_send_json_success( array_merge( self::get_progress_stats( $pass['done'] ), $pass ) );
 	}
 
 	/**
@@ -547,7 +565,7 @@ class Bulk_Page {
 
 		$result = Processor::run_batch();
 
-		wp_send_json_success( array_merge( self::get_stats(), $result ) );
+		wp_send_json_success( array_merge( self::get_progress_stats( 0 === $result['remaining'] ), $result ) );
 	}
 
 	/**
@@ -573,6 +591,8 @@ class Bulk_Page {
 	public function ajax_reset(): void {
 		$this->verify_request();
 
+		Scanner::cancel_requeues();
+		delete_transient( 'wzio_bulk_stats' );
 		Queue::clear_pending();
 		Processor::unschedule();
 		Scanner::flush_counts();

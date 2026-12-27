@@ -443,7 +443,7 @@ class Abilities {
 		return array(
 			'candidates' => Scanner::count_candidates(),
 			'optimized'  => Scanner::count_optimized(),
-			'remaining'  => Processor::get_remaining(),
+			'remaining'  => (int) $counts[ Queue::PENDING ] + (int) $counts[ Queue::PROCESSING ],
 			'queue'      => array(
 				'pending'    => (int) $counts[ Queue::PENDING ],
 				'processing' => (int) $counts[ Queue::PROCESSING ],
@@ -486,13 +486,9 @@ class Abilities {
 
 		if ( 0 === $after_id ) {
 			Scanner::flush_counts();
-
-			if ( ! empty( $input['retry'] ) ) {
-				Scanner::requeue_retryable();
-			}
 		}
 
-		$pass = Scanner::enqueue_batch( $after_id, ! empty( $input['force'] ), null, ! empty( $input['outdated'] ) );
+		$pass = Scanner::enqueue_batch( $after_id, ! empty( $input['force'] ), null, ! empty( $input['outdated'] ), ! empty( $input['retry'] ) );
 
 		Processor::maybe_schedule();
 
@@ -620,7 +616,7 @@ class Abilities {
 
 		foreach ( array( 'lossless_png', 'png_lossy_quality' ) as $key ) {
 			if ( isset( $changes[ $key ] ) && (string) ( $before[ $key ] ?? '' ) !== (string) $changes[ $key ] ) {
-				Scanner::requeue_png_skips();
+				Scanner::requeue_png_skips( true );
 				break;
 			}
 		}

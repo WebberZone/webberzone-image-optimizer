@@ -857,7 +857,7 @@ class Settings {
 		foreach ( array( 'lossless_png', 'png_lossy_quality' ) as $key ) {
 			if ( (string) ( $old_value[ $key ] ?? '' ) !== (string) ( $value[ $key ] ?? '' ) ) {
 				Options_API::flush_cache();
-				Scanner::requeue_png_skips();
+				Scanner::requeue_png_skips( true );
 				return;
 			}
 		}
