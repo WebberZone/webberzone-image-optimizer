@@ -1,0 +1,210 @@
+<?php
+/**
+ * Upload metadata sanitization facade.
+ *
+ * @package WebberZone\Image_Optimizer
+ */
+
+namespace WebberZone\Image_Optimizer\Metadata;
+
+if ( ! defined( 'WPINC' ) ) {
+	exit;
+}
+
+/**
+ * Sanitizes original image bytes according to the privacy setting.
+ *
+ * @since 1.4.0
+ */
+class Sanitizer {
+
+	/**
+	 * Maximum bytes to load for metadata sanitization (fail closed above this).
+	 *
+	 * @since 1.4.0
+	 */
+	public const MAX_SANITIZE_BYTES = 52428800;
+
+	/**
+	 * Normalize a stored mode to a supported value.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param mixed $mode Raw setting value.
+	 * @return string keep, location or all.
+	 */
+	public static function normalize_mode( $mode ): string {
+		if ( in_array( $mode, array( 'location', 'all' ), true ) ) {
+			return (string) $mode;
+		}
+
+		return 'keep';
+	}
+
+	/**
+	 * Sanitize bytes in memory.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string      $data File contents.
+	 * @param string|null $mode Privacy mode; defaults to the site setting.
+	 * @return string|\WP_Error Sanitized bytes or error.
+	 */
+	public static function sanitize( string $data, ?string $mode = null ) {
+		$mode = null === $mode ? self::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) ) : self::normalize_mode( $mode );
+		if ( 'keep' === $mode || '' === $data ) {
+			return $data;
+		}
+
+		if ( strlen( $data ) > self::MAX_SANITIZE_BYTES ) {
+			return new \WP_Error( 'wzio_metadata_size', __( 'Images over 50 MB cannot have their metadata removed. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
+		}
+
+		$type = self::detect_type( $data );
+		if ( 'jpeg' === $type ) {
+			return Sanitizer_Jpeg::sanitize( $data, $mode );
+		}
+		if ( 'png' === $type ) {
+			return Sanitizer_Png::sanitize( $data, $mode );
+		}
+		if ( 'webp' === $type ) {
+			return Sanitizer_Webp::sanitize( $data, $mode );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Sanitize a file on disk in place.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string      $path File path.
+	 * @param string|null $mode Privacy mode.
+	 * @return true|\WP_Error
+	 */
+	public static function sanitize_file( string $path, ?string $mode = null ) {
+		$mode = null === $mode ? self::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) ) : self::normalize_mode( $mode );
+		if ( 'keep' === $mode ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$handle = fopen( $path, 'rb' );
+		if ( false === $handle ) {
+			return new \WP_Error( 'wzio_metadata_read', __( 'The uploaded image could not be read.', 'webberzone-image-optimizer' ) );
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+		$header = fread( $handle, 12 );
+		if ( false === $header || strlen( $header ) < 2 ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $handle );
+			return true;
+		}
+
+		if ( ! self::is_supported_image_header( $header ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $handle );
+			return true;
+		}
+
+		$stat = fstat( $handle );
+		$size = is_array( $stat ) ? (int) $stat['size'] : 0;
+		if ( $size > self::MAX_SANITIZE_BYTES ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $handle );
+			return new \WP_Error( 'wzio_metadata_size', __( 'Images over 50 MB cannot have their metadata removed. Upload a smaller file or set Original image metadata to Keep metadata.', 'webberzone-image-optimizer' ) );
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+		$data = stream_get_contents( $handle, -1, 0 );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $handle );
+
+		if ( false === $data || '' === $data ) {
+			return new \WP_Error( 'wzio_metadata_read', __( 'The uploaded image could not be read.', 'webberzone-image-optimizer' ) );
+		}
+
+		$result = self::sanitize( $data, $mode );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		if ( $result === $data ) {
+			return true;
+		}
+
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( strlen( $result ) !== file_put_contents( $path, $result ) ) {
+			return new \WP_Error( 'wzio_metadata_write', __( 'The uploaded image could not be saved after metadata removal.', 'webberzone-image-optimizer' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Detect supported image type from content.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $data Bytes.
+	 * @return string jpeg, png, webp or unknown.
+	 */
+	public static function detect_type( string $data ): string {
+		return self::type_from_header( $data );
+	}
+
+	/**
+	 * Whether the first bytes are a supported image container.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $header At least two bytes; twelve when checking WebP.
+	 * @return bool
+	 */
+	public static function is_supported_image_header( string $header ): bool {
+		return 'unknown' !== self::type_from_header( $header );
+	}
+
+	/**
+	 * Detect image type from a short header prefix.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $header File prefix.
+	 * @return string jpeg, png, webp or unknown.
+	 */
+	public static function type_from_header( string $header ): string {
+		if ( substr( $header, 0, 2 ) === "\xff\xd8" ) {
+			return 'jpeg';
+		}
+		if ( strlen( $header ) >= 8 && "\x89PNG\r\n\x1a\n" === substr( $header, 0, 8 ) ) {
+			return 'png';
+		}
+		if ( strlen( $header ) >= 12 && 'RIFF' === substr( $header, 0, 4 ) && 'WEBP' === substr( $header, 8, 4 ) ) {
+			return 'webp';
+		}
+
+		return 'unknown';
+	}
+
+	/**
+	 * Human-readable label for a privacy mode.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $mode Mode slug.
+	 * @return string
+	 */
+	public static function mode_label( string $mode ): string {
+		switch ( self::normalize_mode( $mode ) ) {
+			case 'location':
+				return __( 'Remove location data only', 'webberzone-image-optimizer' );
+			case 'all':
+				return __( 'Remove all personal and descriptive metadata', 'webberzone-image-optimizer' );
+			default:
+				return __( 'Keep metadata', 'webberzone-image-optimizer' );
+		}
+	}
+}

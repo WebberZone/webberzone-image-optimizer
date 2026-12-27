@@ -78,7 +78,7 @@ The bulk screen works through a database-backed queue one batch at a time. Close
 
 = Will this touch my original images? =
 
-By default, originals are unchanged and modern copies are separate files. Enable Compress original images to recompress served JPEG/PNG files with mandatory backups. Restore originals reverses compression and optional resizing. The unscaled upload retained by WordPress is left untouched.
+By default, originals are unchanged and modern copies are separate files. The optional Original image metadata setting permanently removes metadata from new uploads. Enable Compress original images to recompress served JPEG/PNG files with mandatory backups. Restore originals reverses compression and optional resizing. The unscaled upload retained by WordPress is left untouched.
 
 = What happens if I deactivate the plugin? =
 
@@ -133,80 +133,12 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 == Changelog ==
 
-= 1.3.5 =
-
-**Changed**
-
-* Added an accessible confirmation dialog when clearing the bulk optimization queue.
-
-**Fixed**
-
-* WebP images were queued or processed even when AVIF was disabled.
-* The Media Library incorrectly reported that no smaller copy was available for images already in WebP format.
-* Switching settings tabs did not reliably scroll back to the top.
-
-= 1.3.4 =
-
-Release date: 26 November 2026
-
-**Fixed**
-
-* With Replace file naming, removing or restoring an image could delete, or a conversion could overwrite, another image's file that shared the same name.
-
-= 1.3.3 =
-
-Release date: 24 November 2026
-
-**Removed**
-
-* The notice that offered to switch to Replace file naming. It could not tell optimized copies from same-sized files you made yourself. Set *File naming* by hand when migrating.
-
-= 1.3.2 =
-
-Release date: 21 November 2026
+= 1.4.0 =
 
 **Added**
 
-* Save Changes button in the settings navigation.
-
-**Fixed**
-
-* Backslashes were stripped from settings values when they were saved.
-* A single-value setting that received an array, for example from a modified form submission, could trigger a PHP error on save.
-* The file name in the optimization details window was not escaped.
-
-= 1.3.1 =
-
-Release date: 3 November 2026
-
-**Fixed**
-
-* A fatal error occurred under WP-CLI and other non-admin requests when the settings were read, because the encoder probe called `wp_tempnam()` before WordPress had loaded it.
-
-= 1.3.0 =
-
-Release date: 1 November 2026
-Release post: https://webberzone.com/announcements/image-optimizer-v1-3/
-
-**Added**
-
-* Block background images setting, on by default, which serves WebP and AVIF for background images set in block styles using CSS `image-set()`.
-* WebP uploads as a source for AVIF copies.
-* Abilities API support on WordPress 6.9 and later, so AI assistants and other MCP clients can check status, run Bulk Optimize, optimize one image and change settings.
-* Site Health tests for missing encoders, a missing queue table and a stalled background queue, and an Image Optimizer section in Site Health Info.
-
-**Changed**
-
-* Bulk Optimize now retries a request up to five times when the server returns an error page or cannot be reached, instead of stopping.
-
-**Fixed**
-
-* Bulk Optimize stopped with an "is not valid JSON" error when PHP ran out of memory or time, or a server or proxy returned an error page.
-* An image that crashed PHP during conversion stayed claimed for 10 minutes with no reason recorded. The PHP error now appears in the failures table.
-* The Media Library Optimize link reported PHP errors as an interrupted connection.
-* The Add to .htaccess and Remove from .htaccess buttons showed a JSON parse error when the server returned an error page.
-* Compress PNG originals could be turned on with WP-CLI or a direct option update when no PNG tool was installed, although the settings screen blocked it.
-* Already optimized on the Bulk Optimize screen could exceed Images in the library, and the size totals were inflated, when conversion records were left behind by attachments that no longer exist.
+* Original image metadata setting for removing location or descriptive metadata from new uploads.
+* Site Health Info reports the original image metadata setting.
 
 = Earlier versions =
 
@@ -214,5 +146,5 @@ For the changelog of earlier versions, please refer to the [releases page on Git
 
 == Upgrade Notice ==
 
-= 1.3.5 =
-If you use WebP without AVIF, this update skips unnecessary processing of WebP uploads and corrects their status in the Media Library. No action needed.
+= 1.4.0 =
+Control whether location or descriptive metadata is removed from new JPEG, PNG and WebP uploads. Existing settings and uploads are unchanged.
