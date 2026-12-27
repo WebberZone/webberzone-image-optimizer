@@ -78,7 +78,7 @@ The bulk screen works through a database-backed queue one batch at a time. Close
 
 = Will this touch my original images? =
 
-By default, originals are unchanged and modern copies are separate files. The optional Original image metadata setting permanently removes metadata from new uploads. Enable Compress original images to recompress served JPEG/PNG files with mandatory backups. Restore originals reverses compression and optional resizing. The unscaled upload retained by WordPress is left untouched.
+By default, originals are unchanged and modern copies are separate files. The optional Original image metadata setting permanently removes metadata from new uploads. Enable Compress original images to recompress served JPEG/PNG files with backups enabled by default. Restore originals reverses compression and optional resizing when a backup exists. The unscaled upload retained by WordPress is left untouched.
 
 = What happens if I deactivate the plugin? =
 
@@ -138,6 +138,7 @@ Yes. Because the format choice happens in the browser rather than on the server,
 **Added**
 
 * Original image metadata setting for removing location or descriptive metadata from new uploads.
+* Option to compress and resize originals without keeping new backups.
 * Site Health Info reports the original image metadata setting.
 
 = Earlier versions =

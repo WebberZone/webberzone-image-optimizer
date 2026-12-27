@@ -35,6 +35,21 @@ class Original_Backups {
 	}
 
 	/**
+	 * Check whether an attachment has any backup records to restore.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return bool Whether a backup has been recorded.
+	 */
+	public static function has_backups( int $id ): bool {
+		foreach ( self::get( $id ) as $entry ) {
+			if ( empty( $entry['no_backup'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Persist recovery data and verify the database accepted it.
 	 *
 	 * @param int   $id Attachment ID.
@@ -297,7 +312,9 @@ class Original_Backups {
 			'compressed' => 0,
 		);
 		foreach ( $data as $entry ) {
-			$totals['bytes'] += (int) ( $entry['before'] ?? 0 );
+			if ( empty( $entry['no_backup'] ) ) {
+				$totals['bytes'] += (int) ( $entry['before'] ?? 0 );
+			}
 			if ( 'optimized' === ( $entry['state'] ?? '' ) ) {
 				$totals['saved'] += max( 0, (int) $entry['before'] - (int) $entry['after'] );
 				++$totals['compressed'];

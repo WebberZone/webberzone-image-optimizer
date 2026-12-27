@@ -616,9 +616,12 @@ class Converter {
 		if ( isset( $existing['original'] ) ) {
 			$record['original'] = $existing['original'];
 		}
-		if ( empty( $args['outdated'] ) && ! empty( $args['attachment_id'] ) && \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( (int) $args['attachment_id'], '_wzio_originals_restored', true ) && is_readable( $path ) ) {
+		$id = (int) ( $args['attachment_id'] ?? 0 );
+		if ( empty( $args['outdated'] ) && $id && is_readable( $path )
+			&& ( ( \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( $id, '_wzio_originals_restored', true ) ) || Original_Optimizer::has_pending( $id, $path ) ) ) {
 			$before_hash = Helpers::file_hash( $path );
-			$original    = Original_Optimizer::process_file( (int) $args['attachment_id'], $path );
+			$replaced    = false;
+			$original    = Original_Optimizer::process_file( $id, $path, $replaced );
 			$after_hash  = hash_file( 'sha256', $path );
 			if ( $original ) {
 				// An error keeps no settings or source hash, so needs_processing() treats it as unsettled.
@@ -630,7 +633,7 @@ class Converter {
 			} elseif ( isset( $existing['original'] ) ) {
 				$record['original'] = $existing['original'];
 			}
-			if ( $after_hash !== $before_hash ) {
+			if ( $replaced || $after_hash !== $before_hash ) {
 				$args['force'] = true;
 				foreach ( Helpers::get_formats() as $format ) {
 					unset( $existing[ $format ], $record[ $format ] );

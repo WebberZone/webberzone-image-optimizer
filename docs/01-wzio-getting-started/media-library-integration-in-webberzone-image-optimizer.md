@@ -62,6 +62,6 @@ Opening a single attachment (**Media → Library** → click an image) shows the
 
 When original compression is enabled, the Optimized column adds the number of compressed sizes and any main-file dimension change. **Details** includes a **Compressed** column with before/after bytes or the reason the original was kept.
 
-**Restore originals** appears in row actions and the Save box while backups exist. It is also available as a Media Library bulk action. It restores files and dimensions, removes successfully restored backups and queues modern copies for regeneration without immediately compressing the originals again. **Delete optimized copies** continues to remove sidecars only and keeps these backups.
+**Restore originals** appears in row actions and the Save box while backups exist. The summary flags attachments with sizes compressed without a backup, and the Details table identifies those sizes. It is also available as a Media Library bulk action. It restores files and dimensions, removes successfully restored backups and queues modern copies for regeneration without immediately compressing the originals again. **Delete optimized copies** continues to remove sidecars only and keeps these backups.
 
 An explicit per-image **Optimize** action can compress a restored attachment again. See [Compressing and Restoring Original Images](https://webberzone.com/support/knowledgebase/compressing-and-restoring-original-images/).

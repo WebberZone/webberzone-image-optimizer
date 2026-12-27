@@ -146,9 +146,10 @@ class Original_Driver extends Driver {
 					unset( $image );
 				}
 			},
-			(int) $args['max_bytes']
+			(int) $args['max_bytes'],
+			$args['before_move'] ?? null
 		);
-		if ( is_wp_error( $result ) && 'wzio_encode_larger' !== $result->get_error_code() && 'jpeg' === $format && class_exists( '\\Imagick' ) && empty( $args['gd'] ) && function_exists( 'imagejpeg' ) ) {
+		if ( is_wp_error( $result ) && ! in_array( $result->get_error_code(), array( 'wzio_encode_larger', 'wzio_original_record' ), true ) && 'jpeg' === $format && class_exists( '\\Imagick' ) && empty( $args['gd'] ) && function_exists( 'imagejpeg' ) ) {
 			$args['gd'] = true;
 			return $this->convert( $source, $destination, $format, $args );
 		}
