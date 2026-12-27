@@ -289,17 +289,17 @@ class ConverterTest extends WP_UnitTestCase
 
         wzio_update_option('sidecar_naming', 'replace');
         $preview = Sidecar_Ownership::preview(array($id));
-        $this->assertNotEmpty($preview);
+        $this->assertArrayHasKey(_wp_relative_upload_path($sidecar), $preview);
         $this->assertFileExists($sidecar);
 
         $changed = $bytes;
         $changed[strlen($changed) - 1] = chr(ord($changed[strlen($changed) - 1]) ^ 1);
         file_put_contents($sidecar, $changed);
-        $this->assertSame(0, Sidecar_Ownership::remove($preview));
+        $this->assertSame(count($preview) - 1, Sidecar_Ownership::remove($preview));
         $this->assertSame($changed, file_get_contents($sidecar));
 
         file_put_contents($sidecar, $bytes);
-        $this->assertSame(count($preview), Sidecar_Ownership::remove($preview));
+        $this->assertSame(1, Sidecar_Ownership::remove($preview));
         $this->assertFileDoesNotExist($sidecar);
         $this->assertFileExists($source);
 
