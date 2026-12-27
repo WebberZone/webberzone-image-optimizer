@@ -1,0 +1,38 @@
+name: PHPUnit growth approval
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  gate:
+    name: PHPUnit growth gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check PHPUnit changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Prefer the target branch's policy, not a modified PR copy.
+          gate="$RUNNER_TEMP/check-phpunit-growth.py"
+          if git cat-file -e "$BASE:.github/scripts/check-phpunit-growth.py" 2>/dev/null; then
+            git show "$BASE:.github/scripts/check-phpunit-growth.py" > "$gate"
+          else
+            cp .github/scripts/check-phpunit-growth.py "$gate"
+          fi
+          comments="$RUNNER_TEMP/phpunit-comments.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" > "$comments"
+          python3 "$gate" --base "$BASE" --head "$HEAD_SHA" --github-event "$GITHUB_EVENT_PATH" \
+            --github-comments "$comments" --maintainer ajaydsouza
