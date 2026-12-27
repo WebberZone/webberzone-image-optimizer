@@ -19,6 +19,29 @@ if ( ! defined( 'WPINC' ) ) {
 class Sanitizer_Exif {
 
 	/**
+	 * Edit EXIF while retaining its original container prefix.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $payload EXIF container bytes.
+	 * @param string $mode    location or all.
+	 * @return string|\WP_Error Empty when no EXIF should be retained.
+	 */
+	public static function sanitize_payload( string $payload, string $mode ) {
+		$tiff = self::tiff_from_exif_payload( $payload );
+		if ( null === $tiff ) {
+			return 'all' === $mode ? '' : $payload;
+		}
+
+		$edited = 'all' === $mode ? self::orientation_only_tiff( $tiff ) : self::strip_gps( $tiff );
+		if ( is_wp_error( $edited ) || '' === $edited ) {
+			return $edited;
+		}
+
+		return self::rebuild_exif_payload( $payload, $edited );
+	}
+
+	/**
 	 * Extract a TIFF block from a JPEG EXIF segment, PNG eXIf chunk, or WebP EXIF chunk.
 	 *
 	 * @since 1.4.0
@@ -76,7 +99,7 @@ class Sanitizer_Exif {
 		list( $short, $long ) = $ends;
 		$ifd0                 = unpack( $long . 'offset', substr( $tiff, 4, 4 ) );
 		if ( ! $ifd0 || (int) $ifd0['offset'] < 8 ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		return self::strip_gps_ifd( $tiff, (int) $ifd0['offset'], $short, $long, true );
@@ -136,7 +159,7 @@ class Sanitizer_Exif {
 	 */
 	private static function tiff_endian( string $tiff ) {
 		if ( strlen( $tiff ) < 8 ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$endian = substr( $tiff, 0, 2 );
@@ -147,7 +170,7 @@ class Sanitizer_Exif {
 			return array( 'n', 'N' );
 		}
 
-		return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+		return Sanitizer::verification_error( 'wzio_metadata_exif' );
 	}
 
 	/**
@@ -165,12 +188,12 @@ class Sanitizer_Exif {
 	private static function strip_gps_ifd( string $tiff, int $offset, string $short, string $long, bool $root ) {
 		$length = strlen( $tiff );
 		if ( $offset + 2 > $length ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$count = unpack( $short . 'c', substr( $tiff, $offset, 2 ) );
 		if ( ! $count ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$entries   = (int) $count['c'];
@@ -179,7 +202,7 @@ class Sanitizer_Exif {
 		$thumb_len = 0;
 
 		if ( $start + $entries * 12 + ( $root ? 4 : 0 ) > $length ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		for ( $i = 0; $i < $entries; $i++ ) {
@@ -187,7 +210,7 @@ class Sanitizer_Exif {
 			$raw   = substr( $tiff, $entry, 12 );
 			$tag   = unpack( $short . 'tag', substr( $raw, 0, 2 ) );
 			if ( ! $tag ) {
-				return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_exif' );
 			}
 
 			$tag_id = (int) $tag['tag'];
@@ -254,7 +277,7 @@ class Sanitizer_Exif {
 	private static function sanitize_embedded_jpeg( string $tiff, int $thumb_off, int $thumb_len ) {
 		$length = strlen( $tiff );
 		if ( $thumb_off < 0 || $thumb_len <= 0 || $thumb_off + $thumb_len > $length ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$thumb = substr( $tiff, $thumb_off, $thumb_len );
@@ -445,18 +468,18 @@ class Sanitizer_Exif {
 	private static function zero_gps_ifd( string $tiff, int $offset, string $short, string $long ) {
 		$length = strlen( $tiff );
 		if ( $offset + 2 > $length ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$count = unpack( $short . 'c', substr( $tiff, $offset, 2 ) );
 		if ( ! $count ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$entries = (int) $count['c'];
 		$start   = $offset + 2;
 		if ( $start + $entries * 12 > $length ) {
-			return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_exif' );
 		}
 
 		$tiff = substr_replace( $tiff, "\0\0", $offset, 2 );
@@ -466,7 +489,7 @@ class Sanitizer_Exif {
 			$type  = unpack( $short . 'typ', substr( $tiff, $entry + 2, 2 ) );
 			$cnt   = unpack( $long . 'c', substr( $tiff, $entry + 4, 4 ) );
 			if ( ! $type || ! $cnt ) {
-				return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_exif' );
 			}
 
 			$type_id   = (int) $type['typ'];
@@ -475,14 +498,14 @@ class Sanitizer_Exif {
 			$inline    = $entry + 8;
 			$unit      = self::type_size( $type_id );
 			if ( $unit <= 0 ) {
-				return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_exif' );
 			}
 			$bytes = $unit * $count_val;
 
 			if ( $bytes > 4 && $value_off && (int) $value_off['v'] > 0 ) {
 				$data_off = (int) $value_off['v'];
 				if ( $data_off + $bytes > $length ) {
-					return new \WP_Error( 'wzio_metadata_exif', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+					return Sanitizer::verification_error( 'wzio_metadata_exif' );
 				}
 				$tiff = substr_replace( $tiff, str_repeat( "\0", $bytes ), $data_off, $bytes );
 			} elseif ( $bytes > 0 && $bytes <= 4 ) {
