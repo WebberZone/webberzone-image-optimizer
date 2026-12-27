@@ -107,6 +107,31 @@ class OriginalOptimizationTest extends WP_UnitTestCase {
         $this->assertFalse( Original_Optimizer::$updating_metadata );
     }
 
+    public function test_disabling_backups_keeps_existing_recovery_and_resizes_new_sources() {
+        list( $backed_id, $backed_path ) = $this->attachment();
+        $original_hash = hash_file( 'sha256', $backed_path );
+        $this->setting( 'keep_original_backups', true );
+        $this->assertArrayHasKey( 'after', $this->process( $backed_id, $backed_path ) );
+
+        list( $id, $path ) = $this->attachment();
+        $this->setting( 'keep_original_backups', false );
+        $this->setting( 'resize_existing_originals', true );
+        $this->setting( 'maximum_image_dimension', 320 );
+        $entry = $this->process( $id, $path );
+        $this->assertSame( array( 320, 240 ), $entry['resized']['to'] );
+        $this->assertTrue( Original_Optimizer::update_metadata( $id ) );
+        $this->assertSame( 320, wp_get_attachment_metadata( $id )['width'] );
+        $this->assertFalse( Original_Backups::has_backups( $id ) );
+        $this->assertFileDoesNotExist( wp_get_upload_dir()['basedir'] . '/wzio-originals/' . Original_Backups::relative( $path ) );
+        $this->assertSame( 0, Original_Optimizer::restore( $id, false ) );
+
+        $this->assertSame( 1, Original_Optimizer::restore( $backed_id, false ) );
+        $this->assertSame( $original_hash, hash_file( 'sha256', $backed_path ) );
+        $this->setting( 'keep_original_backups', true );
+        $this->assertSame( $entry['output_hash'], $this->process( $id, $path )['output_hash'] );
+        $this->assertFalse( Original_Backups::has_backups( $id ) );
+    }
+
     public function test_rejected_encode_keeps_source_and_corrupt_backup_blocks_restore() {
         list( $id, $path ) = $this->attachment();
         $hash = hash_file( 'sha256', $path );

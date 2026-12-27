@@ -32,10 +32,13 @@ Turn off WordPress large-image scaling for new uploads. This takes precedence ov
 <figure><img src="https://webberzone.com/wp-content/uploads/2026/10/02-upload-dimensions.webp" alt="Maximum image dimension set to 0 and Disable upload scaling switched off."><figcaption>The default value of 0 preserves WordPress scaling. Disable upload scaling takes precedence when enabled.</figcaption></figure>
 
 **Compress original images**
-Recompress served JPEG files before generating WebP/AVIF copies. This is off by default. Each changed file has a verified backup, and **Restore originals** reverses the changes. The unscaled upload kept by WordPress is untouched. Use original compression in only one optimizer at a time. Default: off.
+Recompress served JPEG files before generating WebP/AVIF copies. This is off by default. By default, each changed file has a verified backup, and **Restore originals** reverses the changes to backed-up files. The unscaled upload kept by WordPress is untouched. Use original compression in only one optimizer at a time. Default: off.
+
+**Keep backups of compressed originals**
+Keep a verified backup before the plugin first compresses or resizes a file. Turn this off to save disk space. Files first changed without a backup cannot be restored by the plugin. Existing backups remain available. Default: on.
 
 **JPEG quality for originals**
-Target quality from `1` to `100`. When Imagick can detect a JPEG's existing quality, files already at or below the target are kept unless resizing is requested. GD cannot detect that quality; repeat runs use the recorded settings and first backup to avoid accumulated recompression. Default: `82`.
+Target quality from `1` to `100`. When Imagick can detect a JPEG's existing quality, files already at or below the target are kept unless resizing is requested. GD cannot detect that quality; repeat runs use the recorded settings and first backup when available to avoid accumulated recompression. Default: `82`.
 
 **Compress PNG originals**
 Disabled until a successful compression probe using a local PNG tool, with installation guidance shown in its place. Requires **Compress original images**, an executable in a supported path and PHP process execution. The plugin prefers lossless `oxipng`; it selects palette-reducing `pngquant` only when no executable oxipng is found. It does not switch to pngquant when an installed oxipng fails. Animated PNGs are not modified. PNGs with an ICC profile are kept when pngquant is selected. Default: off. See [PNG server setup and troubleshooting](https://webberzone.com/support/knowledgebase/compressing-and-restoring-original-images/#set-up-png-original-compression).
