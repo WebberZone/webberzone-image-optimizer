@@ -76,7 +76,7 @@ class Capabilities {
 
 		// A fresh probe may have found an encoder that earlier runs lacked.
 		if ( $probed && ! empty( $report['formats'] ) ) {
-			Scanner::requeue_unsupported_skips();
+			Scanner::requeue_unsupported_skips( true );
 		}
 
 		return $report;

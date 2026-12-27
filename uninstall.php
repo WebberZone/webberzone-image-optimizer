@@ -145,6 +145,11 @@ function wzio_uninstall_site() {
 	delete_option( 'wzio_original_capabilities' );
 	delete_transient( 'wzio_original_totals' );
 	delete_option( 'wzio_db_version' );
+	delete_option( 'wzio_retry_cursor' );
+	delete_option( 'wzio_png_requeue_cursor' );
+	delete_option( 'wzio_encoder_requeue_cursor' );
+	delete_transient( 'wzio_bulk_stats' );
+	wp_unschedule_hook( 'wzio_scan_requeue' );
 	delete_option( 'wzio_cron_last_run' );
 	delete_option( 'wzio_cron_observed' );
 

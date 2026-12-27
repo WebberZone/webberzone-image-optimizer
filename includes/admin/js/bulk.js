@@ -189,14 +189,14 @@
 			});
 	}
 
-	function scan(afterId) {
+	function scan(afterId, retryRequested) {
 		if (!running) {
 			return;
 		}
 
 		post('wzio_bulk_scan', {
 			force: els.force.checked ? '1' : '0',
-			retry: els.retry.checked && 0 === afterId ? '1' : '0',
+			retry: retryRequested ? '1' : '0',
 			outdated: els.outdated.checked ? '1' : '0',
 			after_id: afterId,
 		})
@@ -205,7 +205,13 @@
 				renderStats(stats);
 
 				if (!stats.done) {
-					scan(stats.after_id);
+					if (stats.after_id === afterId) {
+						window.setTimeout(function () {
+							scan(afterId);
+						}, 500);
+					} else {
+						scan(stats.after_id);
+					}
 					return;
 				}
 
@@ -222,7 +228,7 @@
 			})
 			.catch(function (error) {
 				retry(error, function () {
-					scan(afterId);
+					scan(afterId, retryRequested);
 				});
 			});
 	}
@@ -231,7 +237,7 @@
 		failures = 0;
 		setRunning(true);
 		status(strings.scanning);
-		scan(0);
+		scan(0, els.retry.checked);
 	}
 
 	function pause() {
