@@ -122,15 +122,20 @@ class Original_Backups {
 	/**
 	 * Acquire an OS lock which is also released on process exit.
 	 *
-	 * @param int $id Attachment ID.
+	 * @param int    $id Attachment ID.
+	 * @param string $destination Sidecar destination when locking by path.
 	 * @return resource|\WP_Error Lock handle or error.
 	 */
-	public static function acquire( int $id ) {
-		$root = self::root();
-		if ( is_wp_error( $root ) ) {
-			return $root;
+	public static function acquire( int $id, string $destination = '' ) {
+		if ( '' === $destination ) {
+			$root = self::root();
+			if ( is_wp_error( $root ) ) {
+				return $root;
+			}
+			$path = $root . '/attachment-' . $id . '.lock';
+		} else {
+			$path = dirname( $destination ) . '/.wzio-sidecar-' . hash( 'sha256', strtolower( wp_basename( $destination ) ) ) . '.lock';
 		}
-		$path = $root . '/attachment-' . $id . '.lock';
 		for ( $attempt = 0; $attempt < 3; $attempt++ ) {
 			if ( is_link( $path ) ) {
 				return new \WP_Error( 'wzio_original_locked', __( 'This attachment cannot be locked safely.', 'webberzone-image-optimizer' ) );
@@ -164,10 +169,11 @@ class Original_Backups {
 	 *
 	 * @param int      $id Attachment ID.
 	 * @param callable $callback Operation.
+	 * @param string   $destination Sidecar destination when locking by path.
 	 * @return mixed Operation result.
 	 */
-	public static function locked( int $id, callable $callback ) {
-		$handle = self::acquire( $id );
+	public static function locked( int $id, callable $callback, string $destination = '' ) {
+		$handle = self::acquire( $id, $destination );
 		if ( is_wp_error( $handle ) ) {
 			return $handle;
 		}

@@ -139,6 +139,7 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 * Original image metadata setting for removing location or descriptive metadata from new uploads.
 * Option to compress and resize originals without keeping new backups.
+* Bulk Optimize can preview and remove verified copies from the previous naming convention.
 * Site Health Info reports the original image metadata setting.
 
 = Earlier versions =

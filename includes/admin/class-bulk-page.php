@@ -15,6 +15,7 @@ use WebberZone\Image_Optimizer\Processor;
 use WebberZone\Image_Optimizer\Original_Backups;
 use WebberZone\Image_Optimizer\Queue;
 use WebberZone\Image_Optimizer\Scanner;
+use WebberZone\Image_Optimizer\Sidecar_Ownership;
 use WebberZone\Image_Optimizer\Util\Helpers;
 use WebberZone\Image_Optimizer\Util\Hook_Registry;
 
@@ -270,6 +271,8 @@ class Bulk_Page {
 				</label>
 			</p>
 
+			<?php $this->render_naming_cleanup(); ?>
+
 		<?php $failures = Queue::get_failures(); ?>
 		<?php if ( ! empty( $failures ) ) : ?>
 				<h2><?php esc_html_e( 'Images that could not be optimized', 'webberzone-image-optimizer' ); ?></h2>
@@ -295,6 +298,97 @@ class Bulk_Page {
 				</table>
 		<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * Preview or confirm one bounded page of previous-convention copies.
+	 *
+	 * @return void
+	 */
+	private function render_naming_cleanup(): void {
+		$action = isset( $_POST['wzio_cleanup'] ) ? sanitize_key( wp_unslash( $_POST['wzio_cleanup'] ) ) : '';
+		$after  = 0;
+		?>
+		<h2><?php esc_html_e( 'Copies from the previous naming convention', 'webberzone-image-optimizer' ); ?></h2>
+		<p><?php esc_html_e( 'Preview verified copies after changing Optimized file naming. Check for direct links and cached pages using the old URLs before removing these files.', 'webberzone-image-optimizer' ); ?></p>
+		<?php
+		if ( in_array( $action, array( 'preview', 'remove' ), true ) ) {
+			check_admin_referer( 'wzio_naming_cleanup', '_wzio_cleanup_nonce' );
+			$after      = isset( $_POST['wzio_after'] ) ? absint( $_POST['wzio_after'] ) : 0;
+			$ids        = Scanner::get_candidate_ids( 25, $after, false, array( 'formats' => Helpers::get_formats() ), Sidecar_Ownership::META_KEY );
+			$candidates = Sidecar_Ownership::preview( $ids );
+			$preview    = 'wzio_naming_remove_' . hash( 'sha256', (string) wp_json_encode( $candidates ) );
+
+			if ( 'remove' === $action ) {
+				$confirmation = isset( $_POST['wzio_confirmation'] ) ? sanitize_text_field( wp_unslash( $_POST['wzio_confirmation'] ) ) : '';
+				if ( wp_verify_nonce( $confirmation, $preview ) ) {
+					$removed = Sidecar_Ownership::remove( $candidates );
+					printf(
+						'<p role="status">%s</p>',
+						esc_html(
+							sprintf(
+							/* translators: %d: number of files removed. */
+								__( 'Removed %d files. Copies that changed or became busy were left in place.', 'webberzone-image-optimizer' ),
+								$removed
+							)
+						)
+					);
+					$candidates = array();
+				} else {
+					echo '<p role="status">' . esc_html__( 'The preview changed. Review the current results before removing files.', 'webberzone-image-optimizer' ) . '</p>';
+				}
+			}
+
+			if ( $candidates ) {
+				printf(
+					'<p>%s</p>',
+					esc_html(
+						sprintf(
+						/* translators: %1$d: count of files, %2$s: disk space. */
+							__( '%1$d verified files occupy %2$s in this batch.', 'webberzone-image-optimizer' ),
+							count( $candidates ),
+							Helpers::format_bytes( (int) array_sum( array_column( $candidates, 'bytes' ) ) )
+						)
+					)
+				);
+				echo '<ul>';
+				foreach ( $candidates as $candidate ) {
+					echo '<li><code>' . esc_html( $candidate['entry']['path'] ) . '</code></li>';
+				}
+				echo '</ul>';
+				self::cleanup_form( 'remove', $after, __( 'Remove verified copies', 'webberzone-image-optimizer' ), wp_create_nonce( $preview ) );
+			} elseif ( 'preview' === $action ) {
+				echo '<p>' . esc_html__( 'No verified copies to remove in this batch.', 'webberzone-image-optimizer' ) . '</p>';
+			}
+
+			if ( 25 === count( $ids ) ) {
+				self::cleanup_form( 'preview', (int) end( $ids ), __( 'Preview next batch', 'webberzone-image-optimizer' ) );
+			}
+			printf( '<p><a href="%s">%s</a></p>', esc_url( admin_url( 'upload.php?page=' . self::SLUG ) ), esc_html__( 'Cancel cleanup', 'webberzone-image-optimizer' ) );
+			return;
+		}
+
+		self::cleanup_form( 'preview', $after, __( 'Preview old copies', 'webberzone-image-optimizer' ) );
+	}
+
+	/**
+	 * Render a cleanup form with a cursor and optional confirmation of the preview.
+	 *
+	 * @param string $action Cleanup step.
+	 * @param int    $after Attachment cursor.
+	 * @param string $label Button label.
+	 * @param string $confirmation Preview nonce.
+	 * @return void
+	 */
+	private static function cleanup_form( string $action, int $after, string $label, string $confirmation = '' ): void {
+		?>
+		<form method="post">
+			<?php wp_nonce_field( 'wzio_naming_cleanup', '_wzio_cleanup_nonce' ); ?>
+			<input type="hidden" name="wzio_after" value="<?php echo esc_attr( (string) $after ); ?>">
+			<input type="hidden" name="wzio_confirmation" value="<?php echo esc_attr( $confirmation ); ?>">
+			<button type="submit" class="button" name="wzio_cleanup" value="<?php echo esc_attr( $action ); ?>"><?php echo esc_html( $label ); ?></button>
+		</form>
 		<?php
 	}
 
