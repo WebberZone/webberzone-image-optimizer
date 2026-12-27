@@ -350,6 +350,7 @@ class Settings {
 			'disable_image_scaling'       => 0,
 			'min_saving'                  => 5,
 			'sidecar_naming'              => 'append',
+			'original_metadata'           => 'keep',
 
 			// Quality.
 			'quality_webp'                => 82,
@@ -484,6 +485,18 @@ class Settings {
 					'replace' => esc_html__( 'Replace the extension (photo.webp) — can collide', 'webberzone-image-optimizer' ),
 				),
 			),
+			'original_metadata'       => array(
+				'id'      => 'original_metadata',
+				'name'    => esc_html__( 'Original image metadata', 'webberzone-image-optimizer' ),
+				'desc'    => esc_html__( 'Applies to new uploads only and cannot be undone. The plugin does not keep an unsanitized copy of the file. Remove all personal and descriptive metadata also removes embedded captions, credits and copyright. Supported formats: JPEG, PNG and WebP, up to 50 MB; larger images are rejected while removal is on. GIF, AVIF, HEIC and other formats are uploaded unchanged. JPEG motion-photo and HDR extras after the primary image end are removed in both privacy modes. Camera MakerNotes may still contain private data.', 'webberzone-image-optimizer' ),
+				'type'    => 'radio',
+				'default' => $defaults['original_metadata'],
+				'options' => array(
+					'keep'     => esc_html__( 'Keep metadata', 'webberzone-image-optimizer' ),
+					'location' => esc_html__( 'Remove location data only', 'webberzone-image-optimizer' ),
+					'all'      => esc_html__( 'Remove all personal and descriptive metadata', 'webberzone-image-optimizer' ),
+				),
+			),
 		);
 
 		$settings['compress_originals']     = array(
@@ -586,7 +599,7 @@ class Settings {
 			'strip_metadata'    => array(
 				'id'      => 'strip_metadata',
 				'name'    => esc_html__( 'Strip metadata', 'webberzone-image-optimizer' ),
-				'desc'    => esc_html__( 'Remove EXIF, GPS and embedded thumbnails from the copies. Color profiles are kept. This also applies to originals when optional original compression is enabled.', 'webberzone-image-optimizer' ),
+				'desc'    => esc_html__( 'Remove EXIF, GPS and embedded thumbnails from the optimized WebP and AVIF copies. Color profiles are kept. This is separate from Original image metadata, which edits new uploads before conversion. Strip metadata also applies when optional original compression re-encodes a served JPEG or PNG.', 'webberzone-image-optimizer' ),
 				'type'    => 'checkbox',
 				'default' => $defaults['strip_metadata'],
 			),
@@ -871,7 +884,7 @@ class Settings {
 				'id'      => 'wzio-settings-general',
 				'title'   => esc_html__( 'General', 'webberzone-image-optimizer' ),
 				'content' =>
-				'<p>' . esc_html__( 'Originals are changed only when original compression is enabled, and a backup is always kept for restore. Each converted copy is written alongside the original with the new extension appended, so photo.jpg gains photo.jpg.webp.', 'webberzone-image-optimizer' ) . '</p>' .
+				'<p>' . esc_html__( 'Originals are changed only by original compression, which keeps a backup for restore, or by the Original image metadata setting, which edits new uploads permanently. Each converted copy is written alongside the original with the new extension appended, so photo.jpg gains photo.jpg.webp.', 'webberzone-image-optimizer' ) . '</p>' .
 				'<p>' . esc_html__( 'Turning the plugin off, or deactivating it, immediately returns your site to serving the original files.', 'webberzone-image-optimizer' ) . '</p>',
 			),
 			array(
