@@ -43,7 +43,7 @@ class Sanitizer_Xmp {
 	public static function strip_location( string $xmp ) {
 		$xmp = rtrim( $xmp, "\0" );
 		if ( '' === $xmp ) {
-			return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 		}
 
 		$inner = preg_replace( '/<\?xml\s[^?]*\?>\s*/i', '', $xmp, 1 );
@@ -62,17 +62,17 @@ class Sanitizer_Xmp {
 		libxml_use_internal_errors( $previous );
 
 		if ( ! $loaded ) {
-			return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 		}
 
 		$root = $document->documentElement; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		if ( ! $root ) {
-			return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 		}
 
 		foreach ( $root->childNodes as $child ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 			if ( XML_DOCUMENT_TYPE_NODE === $child->nodeType ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-				return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 			}
 		}
 
@@ -108,14 +108,12 @@ class Sanitizer_Xmp {
 			'//Iptc4xmpExt:LocationShown',
 			'//@Iptc4xmpExt:LocationCreated',
 			'//@Iptc4xmpExt:LocationShown',
-			'//xmpNote:HasExtendedXMP',
-			'//@xmpNote:HasExtendedXMP',
 		);
 
 		foreach ( $queries as $query ) {
 			$nodes = $xpath->query( $query );
 			if ( false === $nodes ) {
-				return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 			}
 
 			foreach ( $nodes as $node ) {
@@ -138,7 +136,7 @@ class Sanitizer_Xmp {
 		}
 
 		if ( '' === $output ) {
-			return new \WP_Error( 'wzio_metadata_xmp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_xmp' );
 		}
 
 		return $output;
@@ -254,10 +252,6 @@ class Sanitizer_Xmp {
 		if ( 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/' === $ns_uri && in_array( $local, array( 'LocationCreated', 'LocationShown' ), true ) ) {
 			return true;
 		}
-		if ( 'http://ns.adobe.com/xmp/note/' === $ns_uri && 'HasExtendedXMP' === $local ) {
-			return true;
-		}
-
 		return false;
 	}
 }

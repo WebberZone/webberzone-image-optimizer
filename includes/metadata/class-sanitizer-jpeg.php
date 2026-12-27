@@ -37,14 +37,17 @@ class Sanitizer_Jpeg {
 	 */
 	public static function sanitize( string $input, string $mode ) {
 		if ( substr( $input, 0, 2 ) !== "\xff\xd8" ) {
-			return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
 		if ( 'keep' === $mode ) {
 			return $input;
 		}
 
-		$drop_extension_xmp = 'location' === $mode && self::jpeg_extended_xmp_has_location( $input );
+		$extended = 'location' === $mode ? self::rewrite_extended_xmp( $input ) : array();
+		if ( is_wp_error( $extended ) ) {
+			return $extended;
+		}
 
 		$segments = array();
 		$offset   = 2;
@@ -54,7 +57,7 @@ class Sanitizer_Jpeg {
 
 		while ( $offset < $length ) {
 			if ( "\xff" !== $input[ $offset ] ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			while ( $offset + 1 < $length && "\xff" === $input[ $offset ] && "\xff" === $input[ $offset + 1 ] ) {
@@ -62,7 +65,7 @@ class Sanitizer_Jpeg {
 			}
 
 			if ( $offset + 1 >= $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$marker = ord( $input[ $offset + 1 ] );
@@ -76,11 +79,11 @@ class Sanitizer_Jpeg {
 			if ( 0xda === $marker ) {
 				$has_sos = true;
 				if ( $offset + 4 > $length ) {
-					return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 				}
 				$size = ( ord( $input[ $offset + 2 ] ) << 8 ) + ord( $input[ $offset + 3 ] );
 				if ( $size < 2 || $offset + $size + 2 > $length ) {
-					return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 				}
 				$end = self::find_entropy_end( $input, $offset + 2 + $size );
 				if ( is_wp_error( $end ) ) {
@@ -97,12 +100,12 @@ class Sanitizer_Jpeg {
 			}
 
 			if ( $offset + 4 > $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$size = ( ord( $input[ $offset + 2 ] ) << 8 ) + ord( $input[ $offset + 3 ] );
 			if ( $size < 2 || $offset + $size + 2 > $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$segment = substr( $input, $offset, $size + 2 );
@@ -124,9 +127,14 @@ class Sanitizer_Jpeg {
 					}
 				}
 			} else {
-				if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) && $drop_extension_xmp ) {
-					$offset += $size + 2;
-					continue;
+				if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+					$guid = substr( $payload, 35, 32 );
+					if ( isset( $extended[ $guid ] ) ) {
+						$segments[]                    = $extended[ $guid ]['segments'];
+						$extended[ $guid ]['segments'] = '';
+						$offset                       += $size + 2;
+						continue;
+					}
 				}
 
 				if ( self::is_mpf_app2( $marker, $payload ) ) {
@@ -140,7 +148,7 @@ class Sanitizer_Jpeg {
 					while ( $next + 4 <= $length && "\xff\xed" === substr( $input, $next, 2 ) ) {
 						$next_size = unpack( 'n', substr( $input, $next + 2, 2 ) )[1];
 						if ( $next_size < 2 || $next + $next_size + 2 > $length ) {
-							return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+							return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 						}
 						$part   = (string) substr( $input, $next + 4, $next_size - 2 );
 						$prefix = "Photoshop 3.0\0";
@@ -163,16 +171,19 @@ class Sanitizer_Jpeg {
 				if ( is_wp_error( $edited ) ) {
 					return $edited;
 				}
-				if ( '' !== $edited ) {
-					$segments[] = $edited;
+				if ( 0xe1 === $marker ) {
+					foreach ( $extended as $old_guid => $replacement ) {
+						$edited = str_replace( $old_guid, $replacement['guid'], $edited );
+					}
 				}
+				$segments[] = $edited;
 			}
 
 			$offset += $size + 2;
 		}
 
 		if ( ! $has_sos || ! $has_eoi ) {
-			return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
 		return "\xff\xd8" . implode( '', $segments );
@@ -231,7 +242,7 @@ class Sanitizer_Jpeg {
 
 		if ( 0xe1 === $marker ) {
 			if ( Sanitizer_Xmp::is_extension_segment( $payload ) ) {
-				return Sanitizer_Xmp::extension_has_location( $payload ) ? '' : $segment;
+				return $segment;
 			}
 			if ( "Exif\0\0" === substr( $payload, 0, 6 ) ) {
 				return self::reduce_exif_segment( $segment, 'location' );
@@ -258,21 +269,9 @@ class Sanitizer_Jpeg {
 	 * @return string|\WP_Error
 	 */
 	private static function reduce_exif_segment( string $segment, string $mode ) {
-		$payload = substr( $segment, 4 );
-		$tiff    = substr( $payload, 6 );
-
-		if ( 'all' === $mode ) {
-			$mini = Sanitizer_Exif::orientation_only_tiff( $tiff );
-			if ( '' === $mini ) {
-				return '';
-			}
-			$body = "Exif\0\0" . $mini;
-		} else {
-			$stripped = Sanitizer_Exif::strip_gps( $tiff );
-			if ( is_wp_error( $stripped ) ) {
-				return $stripped;
-			}
-			$body = "Exif\0\0" . $stripped;
+		$body = Sanitizer_Exif::sanitize_payload( substr( $segment, 4 ), $mode );
+		if ( is_wp_error( $body ) || '' === $body ) {
+			return $body;
 		}
 
 		return self::pack_app_segment( 0xe1, $body );
@@ -320,52 +319,92 @@ class Sanitizer_Jpeg {
 	private static function pack_app_segment( int $marker, string $body ) {
 		$length = strlen( $body ) + 2;
 		if ( $length > 65535 ) {
-			return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
 		return "\xff" . chr( $marker ) . pack( 'n', $length ) . $body;
 	}
 
 	/**
-	 * Whether any extended-XMP APP1 segment in the file references location namespaces.
+	 * Strip location fields from extended XMP, which is split across APP1 segments and keyed by its MD5.
 	 *
 	 * @since 1.4.0
 	 *
 	 * @param string $input JPEG bytes.
-	 * @return bool
+	 * @return array<string, array{guid:string, segments:string}>|\WP_Error Replacements keyed by the old GUID.
 	 */
-	private static function jpeg_extended_xmp_has_location( string $input ): bool {
-		$offset = 2;
-		$length = strlen( $input );
-		$found  = false;
+	private static function rewrite_extended_xmp( string $input ) {
+		$prefix  = "http://ns.adobe.com/xmp/extension/\0";
+		$offset  = 2;
+		$length  = strlen( $input );
+		$packets = array();
 
-		while ( $offset + 4 < $length ) {
-			if ( "\xff" !== $input[ $offset ] ) {
-				break;
-			}
+		while ( $offset + 4 < $length && "\xff" === $input[ $offset ] ) {
 			$marker = ord( $input[ $offset + 1 ] );
 			if ( 0xff === $marker ) {
 				++$offset;
 				continue;
 			}
-			if ( 0xd9 === $marker ) {
-				break;
-			}
-			if ( 0xda === $marker ) {
-				break;
-			}
 			$size = ( ord( $input[ $offset + 2 ] ) << 8 ) + ord( $input[ $offset + 3 ] );
-			if ( $size < 2 || $offset + $size + 2 > $length ) {
+			if ( 0xd9 === $marker || 0xda === $marker || $size < 2 || $offset + $size + 2 > $length ) {
 				break;
 			}
 			$payload = substr( $input, $offset + 4, $size - 2 );
-			if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) && Sanitizer_Xmp::extension_has_location( $payload ) ) {
-				$found = true;
+			if ( 0xe1 === $marker && Sanitizer_Xmp::is_extension_segment( $payload ) ) {
+				if ( strlen( $payload ) < 75 ) {
+					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
+				}
+				$guid                     = substr( $payload, 35, 32 );
+				$packets[ $guid ]['size'] = unpack( 'N', substr( $payload, 67, 4 ) )[1];
+				$start                    = unpack( 'N', substr( $payload, 71, 4 ) )[1];
+				if ( isset( $packets[ $guid ]['parts'][ $start ] ) ) {
+					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
+				}
+				$packets[ $guid ]['parts'][ $start ] = substr( $payload, 75 );
 			}
 			$offset += $size + 2;
 		}
 
-		return $found;
+		$replacements = array();
+		foreach ( $packets as $guid => $packet ) {
+			ksort( $packet['parts'] );
+			$xmp      = implode( '', $packet['parts'] );
+			$expected = 0;
+			foreach ( $packet['parts'] as $start => $part ) {
+				if ( $start !== $expected ) {
+					return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
+				}
+				$expected += strlen( $part );
+			}
+			if ( $expected !== $packet['size'] ) {
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
+			}
+
+			if ( ! Sanitizer_Xmp::extension_has_location( $prefix . $xmp ) ) {
+				continue;
+			}
+
+			$cleaned = Sanitizer_Xmp::strip_location( $xmp );
+			if ( is_wp_error( $cleaned ) ) {
+				return $cleaned;
+			}
+
+			$new_guid = strtoupper( md5( $cleaned ) );
+			$segments = '';
+			foreach ( str_split( $cleaned, 65458 ) as $index => $part ) {
+				$segment = self::pack_app_segment( 0xe1, $prefix . $new_guid . pack( 'NN', strlen( $cleaned ), $index * 65458 ) . $part );
+				if ( is_wp_error( $segment ) ) {
+					return $segment;
+				}
+				$segments .= $segment;
+			}
+			$replacements[ $guid ] = array(
+				'guid'     => $new_guid,
+				'segments' => $segments,
+			);
+		}
+
+		return $replacements;
 	}
 
 	/**
@@ -403,7 +442,7 @@ class Sanitizer_Jpeg {
 
 			$resource = unpack( 'n', substr( $payload, $cursor + 4, 2 ) );
 			if ( false === $resource ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$res_id   = (int) $resource[1];
@@ -415,18 +454,18 @@ class Sanitizer_Jpeg {
 
 			$header_end = $cursor + 6 + $name_tot;
 			if ( $header_end + 4 > $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$data_size = unpack( 'N', substr( $payload, $header_end, 4 ) );
 			if ( ! $data_size ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$size  = (int) $data_size[1];
 			$value = $header_end + 4;
 			if ( $value + $size > $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$pad        = $size % 2;
@@ -439,8 +478,8 @@ class Sanitizer_Jpeg {
 				continue;
 			}
 
-			if ( 0x0422 === $res_id ) {
-				$block_data = self::sanitize_photoshop_exif( $block_data );
+			if ( 0x0422 === $res_id || 0x0423 === $res_id ) {
+				$block_data = Sanitizer_Exif::sanitize_payload( $block_data, 'location' );
 				if ( is_wp_error( $block_data ) ) {
 					return $block_data;
 				}
@@ -468,7 +507,7 @@ class Sanitizer_Jpeg {
 		}
 
 		if ( $cursor < $length && '' !== trim( substr( $payload, $cursor ), "\0" ) ) {
-			return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
 		$body   = ( $had_prefix ? $prefix : '' ) . $tail;
@@ -481,28 +520,6 @@ class Sanitizer_Jpeg {
 			$output .= self::pack_app_segment( 0xed, $prefix . $part );
 		} while ( '' !== $data );
 		return $output;
-	}
-
-	/**
-	 * Strip GPS from EXIF bytes stored in a Photoshop 8BIM resource.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $data Resource payload.
-	 * @return string|\WP_Error
-	 */
-	private static function sanitize_photoshop_exif( string $data ) {
-		$tiff = Sanitizer_Exif::tiff_from_exif_payload( $data );
-		if ( null === $tiff ) {
-			return $data;
-		}
-
-		$stripped = Sanitizer_Exif::strip_gps( $tiff );
-		if ( is_wp_error( $stripped ) ) {
-			return $stripped;
-		}
-
-		return Sanitizer_Exif::rebuild_exif_payload( $data, $stripped );
 	}
 
 	/**
@@ -520,14 +537,14 @@ class Sanitizer_Jpeg {
 
 		while ( $offset + 5 <= $length ) {
 			if ( "\x1c" !== $iptc[ $offset ] ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$record  = ord( $iptc[ $offset + 1 ] );
 			$dataset = ord( $iptc[ $offset + 2 ] );
 			$size    = ( ord( $iptc[ $offset + 3 ] ) << 8 ) + ord( $iptc[ $offset + 4 ] );
 			if ( $offset + 5 + $size > $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$record_bytes = substr( $iptc, $offset, 5 + $size );
@@ -540,7 +557,7 @@ class Sanitizer_Jpeg {
 
 		$remainder = $length - $offset;
 		if ( $remainder > 0 && '' !== trim( substr( $iptc, $offset ), "\0" ) ) {
-			return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 		}
 
 		return $output;
@@ -568,7 +585,7 @@ class Sanitizer_Jpeg {
 				++$pos;
 			}
 			if ( $pos >= $length ) {
-				return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 			}
 
 			$marker = ord( $input[ $pos ] );
@@ -587,6 +604,6 @@ class Sanitizer_Jpeg {
 			return $pos - 1;
 		}
 
-		return new \WP_Error( 'wzio_metadata_jpeg', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+		return Sanitizer::verification_error( 'wzio_metadata_jpeg' );
 	}
 }

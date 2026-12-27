@@ -64,140 +64,94 @@ class Sanitizer_Png {
 	 */
 	public static function sanitize( string $input, string $mode ) {
 		if ( "\x89PNG\r\n\x1a\n" !== substr( $input, 0, 8 ) ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		if ( 'keep' === $mode ) {
 			return $input;
 		}
 
-		$chunks = self::parse_chunks( $input );
-		if ( is_wp_error( $chunks ) ) {
-			return $chunks;
+		$output    = '';
+		$copy_from = 0;
+		$length    = strlen( $input );
+
+		for ( $offset = 8; $offset + 12 <= $length; $offset = $end ) {
+			$size = unpack( 'N', substr( $input, $offset, 4 ) )[1];
+			if ( $size > $length - $offset - 12 ) {
+				break;
+			}
+
+			$type = substr( $input, $offset + 4, 4 );
+			$end  = $offset + $size + 12;
+			$crc  = hash_init( 'crc32b' );
+			hash_update( $crc, $type );
+			for ( $pos = $offset + 8; $pos < $end - 4; $pos += 65536 ) {
+				hash_update( $crc, substr( $input, $pos, min( 65536, $end - 4 - $pos ) ) );
+			}
+			if ( hash_final( $crc, true ) !== substr( $input, $end - 4, 4 ) ) {
+				break;
+			}
+
+			$replacement = null;
+			if ( 'all' === $mode && ! in_array( $type, self::RENDERING_CHUNKS, true ) ) {
+				$replacement = '';
+			} elseif ( 'eXIf' === $type || ( 'all' !== $mode && in_array( $type, array( 'tEXt', 'zTXt', 'iTXt' ), true ) ) ) {
+				$payload = substr( $input, $offset + 8, $size );
+				$edited  = 'eXIf' === $type ? Sanitizer_Exif::sanitize_payload( $payload, $mode ) : self::sanitize_text( $type, $payload );
+				if ( is_wp_error( $edited ) ) {
+					return $edited;
+				}
+				if ( null === $edited || ( 'eXIf' === $type && 'all' === $mode && '' === $edited ) ) {
+					$replacement = '';
+				} elseif ( $edited !== $payload ) {
+					$replacement = self::pack_chunk( $type, $edited );
+				}
+			}
+
+			if ( null !== $replacement ) {
+				$output   .= substr( $input, $copy_from, $offset - $copy_from ) . $replacement;
+				$copy_from = $end;
+			}
+			if ( 'IEND' === $type ) {
+				return $output . substr( $input, $copy_from, $end - $copy_from );
+			}
 		}
 
-		$out = "\x89PNG\r\n\x1a\n";
-		foreach ( $chunks as $chunk ) {
-			$type    = $chunk['type'];
-			$payload = $chunk['data'];
-
-			if ( 'all' === $mode ) {
-				if ( in_array( $type, self::RENDERING_CHUNKS, true ) ) {
-					if ( 'eXIf' === $type ) {
-						$payload = self::exif_payload_all( $payload );
-						if ( '' === $payload ) {
-							continue;
-						}
-					}
-					$out .= self::pack_chunk( $type, $payload );
-				}
-				continue;
-			}
-
-			if ( 'eXIf' === $type ) {
-				$payload = self::exif_payload_location( $payload );
-				if ( is_wp_error( $payload ) ) {
-					return $payload;
-				}
-				$out .= self::pack_chunk( $type, $payload );
-				continue;
-			}
-
-			if ( 'iTXt' === $type && self::is_xmp_itxt( $payload ) ) {
-				$payload = self::strip_xmp_itxt( $payload );
-				if ( is_wp_error( $payload ) ) {
-					return $payload;
-				}
-				$out .= self::pack_chunk( $type, $payload );
-				continue;
-			}
-
-			if ( 'iTXt' === $type && ( 0 === strpos( $payload, 'Raw profile type ' ) || 0 === strpos( $payload, 'exif:' ) ) ) {
-				continue;
-			}
-
-			if ( 'tEXt' === $type && self::is_metadata_text( $payload ) ) {
-				if ( self::is_xmp_text_keyword( $payload ) ) {
-					$payload = self::strip_xmp_text( $payload );
-					if ( is_wp_error( $payload ) ) {
-						return $payload;
-					}
-					$out .= self::pack_chunk( $type, $payload );
-					continue;
-				}
-				continue;
-			}
-
-			if ( 'zTXt' === $type && self::is_metadata_ztext( $payload ) ) {
-				if ( self::is_xmp_ztext_keyword( $payload ) ) {
-					$stripped = self::strip_xmp_ztext( $payload );
-					if ( is_wp_error( $stripped ) ) {
-						return $stripped;
-					}
-					if ( '' === $stripped ) {
-						continue;
-					}
-					$out .= self::pack_chunk( $type, $stripped );
-					continue;
-				}
-				continue;
-			}
-
-			$out .= self::pack_chunk( $type, $payload );
-		}
-
-		return $out;
+		return Sanitizer::verification_error( 'wzio_metadata_png' );
 	}
 
 	/**
-	 * Parse PNG chunks.
+	 * Edit recognized location-bearing text and drop opaque profiles.
 	 *
 	 * @since 1.4.0
 	 *
-	 * @param string $input PNG bytes.
-	 * @return array<int, array{type:string,data:string}>|\WP_Error
+	 * @param string $type    Text chunk type.
+	 * @param string $payload Chunk bytes.
+	 * @return string|\WP_Error|null Null drops the chunk.
 	 */
-	private static function parse_chunks( string $input ) {
-		$chunks  = array();
-		$offset  = 8;
-		$length  = strlen( $input );
-		$saw_end = false;
-
-		while ( $offset + 12 <= $length ) {
-			$decoded = unpack( 'Nlength', substr( $input, $offset, 4 ) );
-			if ( ! $decoded ) {
-				return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
-			}
-
-			$size = (int) $decoded['length'];
-			if ( $size > $length - $offset - 12 ) {
-				return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
-			}
-
-			$type    = substr( $input, $offset + 4, 4 );
-			$payload = substr( $input, $offset + 8, $size );
-			$crc     = substr( $input, $offset + 8 + $size, 4 );
-			$crc_ok  = pack( 'N', crc32( $type . $payload ) & 0xffffffff );
-			if ( $crc !== $crc_ok ) {
-				return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
-			}
-
-			$chunks[] = array(
-				'type' => $type,
-				'data' => $payload,
-			);
-			$offset  += $size + 12;
-			if ( 'IEND' === $type ) {
-				$saw_end = true;
-				break;
+	private static function sanitize_text( string $type, string $payload ) {
+		$nul = strpos( $payload, "\0" );
+		if ( false !== $nul && 'XML:com.adobe.xmp' === substr( $payload, 0, $nul ) ) {
+			switch ( $type ) {
+				case 'iTXt':
+					return self::strip_xmp_itxt( $payload );
+				case 'zTXt':
+					return self::strip_xmp_ztext( $payload );
+				default:
+					return self::strip_xmp_text( $payload );
 			}
 		}
-
-		if ( ! $saw_end ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+		if ( 'iTXt' === $type && 'XML:com.adobe.xmp' === $payload ) {
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
+		}
+		if ( ( 'zTXt' !== $type || false !== $nul ) && 0 === strpos( $payload, 'Raw profile type ' ) ) {
+			return null;
+		}
+		if ( ( 'iTXt' === $type || false !== $nul ) && 0 === strpos( $payload, 'exif:' ) ) {
+			return null;
 		}
 
-		return $chunks;
+		return $payload;
 	}
 
 	/**
@@ -211,82 +165,6 @@ class Sanitizer_Png {
 	 */
 	private static function pack_chunk( string $type, string $payload ): string {
 		return pack( 'N', strlen( $payload ) ) . $type . $payload . pack( 'N', crc32( $type . $payload ) & 0xffffffff );
-	}
-
-	/**
-	 * Whether a tEXt chunk is an ImageMagick raw profile container.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload tEXt data.
-	 * @return bool
-	 */
-	private static function is_imagemagick_profile( string $payload ): bool {
-		return 0 === strpos( $payload, 'Raw profile type ' );
-	}
-
-	/**
-	 * Whether a zTXt chunk is an ImageMagick raw profile container.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt data.
-	 * @return bool
-	 */
-	private static function is_exif_text( string $payload ): bool {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return false;
-		}
-
-		return 0 === strpos( substr( $payload, 0, $nul ), 'exif:' );
-	}
-
-	/**
-	 * Whether zTXt holds an exif: keyword from ImageMagick.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt data.
-	 * @return bool
-	 */
-	private static function is_exif_ztext( string $payload ): bool {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return false;
-		}
-
-		return 0 === strpos( substr( $payload, 0, $nul ), 'exif:' );
-	}
-
-	/**
-	 * Whether a zTXt chunk is an ImageMagick raw profile container.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt data.
-	 * @return bool
-	 */
-	private static function is_imagemagick_ztext_profile( string $payload ): bool {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return false;
-		}
-
-		return 0 === strpos( substr( $payload, 0, $nul ), 'Raw profile type ' );
-	}
-
-	/**
-	 * Whether an iTXt chunk carries XMP.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload iTXt data.
-	 * @return bool
-	 */
-	private static function is_xmp_itxt( string $payload ): bool {
-		$parts = explode( "\0", $payload, 3 );
-		return 'XML:com.adobe.xmp' === $parts[0];
 	}
 
 	/**
@@ -329,7 +207,7 @@ class Sanitizer_Png {
 	private static function parse_itxt( string $payload ) {
 		$keyword_end = strpos( $payload, "\0" );
 		if ( false === $keyword_end || $keyword_end + 3 > strlen( $payload ) ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		$compressed = $payload[ $keyword_end + 1 ];
@@ -337,11 +215,11 @@ class Sanitizer_Png {
 		$pos        = $keyword_end + 3;
 		$lang_end   = strpos( $payload, "\0", $pos );
 		if ( false === $lang_end ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 		$trans_end = strpos( $payload, "\0", $lang_end + 1 );
 		if ( false === $trans_end ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		$text = substr( $payload, $trans_end + 1 );
@@ -379,7 +257,7 @@ class Sanitizer_Png {
 		if ( "\x01" === $compressed ) {
 			$deflated = gzcompress( $text );
 			if ( false === $deflated ) {
-				return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_png' );
 			}
 			$text = $deflated;
 		}
@@ -397,73 +275,15 @@ class Sanitizer_Png {
 	 */
 	private static function inflate_png_text( string $data ) {
 		if ( ! function_exists( 'zlib_decode' ) ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		$inflated = @zlib_decode( $data, self::MAX_TEXT_INFLATE ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( false === $inflated ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		return $inflated;
-	}
-
-	/**
-	 * Whether tEXt is metadata that should be dropped or rewritten in location mode.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload tEXt bytes.
-	 * @return bool
-	 */
-	private static function is_metadata_text( string $payload ): bool {
-		return self::is_imagemagick_profile( $payload ) || self::is_exif_text( $payload ) || self::is_xmp_text_keyword( $payload );
-	}
-
-	/**
-	 * Whether zTXt is metadata that should be dropped or rewritten in location mode.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt bytes.
-	 * @return bool
-	 */
-	private static function is_metadata_ztext( string $payload ): bool {
-		return self::is_imagemagick_ztext_profile( $payload ) || self::is_exif_ztext( $payload ) || self::is_xmp_ztext_keyword( $payload );
-	}
-
-	/**
-	 * Whether tEXt uses the Adobe XMP keyword.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload tEXt bytes.
-	 * @return bool
-	 */
-	private static function is_xmp_text_keyword( string $payload ): bool {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return false;
-		}
-
-		return 'XML:com.adobe.xmp' === substr( $payload, 0, $nul );
-	}
-
-	/**
-	 * Whether zTXt uses the Adobe XMP keyword.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload zTXt bytes.
-	 * @return bool
-	 */
-	private static function is_xmp_ztext_keyword( string $payload ): bool {
-		$nul = strpos( $payload, "\0" );
-		if ( false === $nul ) {
-			return false;
-		}
-
-		return 'XML:com.adobe.xmp' === substr( $payload, 0, $nul );
 	}
 
 	/**
@@ -477,7 +297,7 @@ class Sanitizer_Png {
 	private static function strip_xmp_text( string $payload ) {
 		$nul = strpos( $payload, "\0" );
 		if ( false === $nul ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		$xmp     = substr( $payload, $nul + 1 );
@@ -500,7 +320,7 @@ class Sanitizer_Png {
 	private static function strip_xmp_ztext( string $payload ) {
 		$nul = strpos( $payload, "\0" );
 		if ( false === $nul || $nul + 2 > strlen( $payload ) ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		$prefix  = substr( $payload, 0, $nul + 2 );
@@ -517,53 +337,9 @@ class Sanitizer_Png {
 
 		$compressed = gzcompress( $cleaned );
 		if ( false === $compressed ) {
-			return new \WP_Error( 'wzio_metadata_png', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_png' );
 		}
 
 		return $prefix . $compressed;
-	}
-
-	/**
-	 * Reduce eXIf chunk to orientation-only for full removal.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload eXIf data.
-	 * @return string
-	 */
-	private static function exif_payload_all( string $payload ): string {
-		$tiff = Sanitizer_Exif::tiff_from_exif_payload( $payload );
-		if ( null === $tiff ) {
-			return '';
-		}
-
-		$mini = Sanitizer_Exif::orientation_only_tiff( $tiff );
-		if ( '' === $mini ) {
-			return '';
-		}
-
-		return Sanitizer_Exif::rebuild_exif_payload( $payload, $mini );
-	}
-
-	/**
-	 * Strip GPS from eXIf chunk.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload eXIf data.
-	 * @return string|\WP_Error
-	 */
-	private static function exif_payload_location( string $payload ) {
-		$tiff = Sanitizer_Exif::tiff_from_exif_payload( $payload );
-		if ( null === $tiff ) {
-			return $payload;
-		}
-
-		$stripped = Sanitizer_Exif::strip_gps( $tiff );
-		if ( is_wp_error( $stripped ) ) {
-			return $stripped;
-		}
-
-		return Sanitizer_Exif::rebuild_exif_payload( $payload, $stripped );
 	}
 }

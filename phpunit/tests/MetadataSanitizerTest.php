@@ -31,6 +31,8 @@ class MetadataSanitizerTest extends WP_UnitTestCase
 			array( 'jpeg-trailing', 'location' ),
 			array( 'png', 'location' ),
 			array( 'webp-alpha', 'all' ),
+			array( 'jpeg-photoshop', 'location' ),
+			array( 'jpeg-extended', 'location' ),
 		);
 	}
 
@@ -53,6 +55,9 @@ class MetadataSanitizerTest extends WP_UnitTestCase
 
 		$this->assertTrue( Sanitizer::sanitize_file( $file, $mode ) );
 		$this->assertStringNotContainsString( self::SENTINEL, file_get_contents( $file ) );
+		if ( 'jpeg-extended' === $format ) {
+			$this->assertStringContainsString( 'KEPT_RIGHTS', file_get_contents( $file ) );
+		}
 		if ( 'webp-alpha' === $format ) {
 			$this->assertStringContainsString( 'ALPH', file_get_contents( $file ) );
 		}
@@ -76,12 +81,25 @@ class MetadataSanitizerTest extends WP_UnitTestCase
 	 *
 	 * @since 1.4.0
 	 *
-	 * @param string $format jpeg, jpeg-gps, jpeg-trailing, png or webp-alpha.
+	 * @param string $format jpeg, jpeg-gps, jpeg-trailing, jpeg-photoshop, jpeg-extended, png or webp-alpha.
 	 * @return string|null
 	 */
 	private function bytes_with_marker( string $format ): ?string
 	{
 		$xmp = $this->xmp_with_city( self::SENTINEL );
+		if ( 'jpeg-photoshop' === $format ) {
+			// IFD0 points to a GPS IFD whose one ASCII value is the marker.
+			$tiff = 'MM' . pack( 'nNnnnNNN', 42, 8, 1, 0x8825, 4, 1, 26, 0 ) . pack( 'nnnNNN', 1, 0x1B, 2, strlen( self::SENTINEL ), 44, 0 ) . self::SENTINEL;
+			$body = "Photoshop 3.0\0" . '8BIM' . pack( 'nnN', 0x0423, 0, strlen( $tiff ) ) . $tiff . ( strlen( $tiff ) % 2 ? "\0" : '' );
+
+			return $this->jpeg_with_segments( "\xff\xed" . pack( 'n', strlen( $body ) + 2 ) . $body );
+		}
+		if ( 'jpeg-extended' === $format ) {
+			$extended = str_replace( '</rdf:Description>', '<dc:rights xmlns:dc="http://purl.org/dc/elements/1.1/">KEPT_RIGHTS</dc:rights></rdf:Description>', $xmp );
+			$body     = "http://ns.adobe.com/xmp/extension/\0" . strtoupper( md5( $extended ) ) . pack( 'NN', strlen( $extended ), 0 ) . $extended;
+
+			return $this->jpeg_with_segments( "\xff\xe1" . pack( 'n', strlen( $body ) + 2 ) . $body );
+		}
 		if ( 'jpeg-gps' === $format ) {
 			$xmp = str_replace( '<photoshop:City>', '<custom:gPsLatitude xmlns:custom="urn:custom" custom:gPsLongitude="' . self::SENTINEL . '">' , $xmp );
 			$xmp = str_replace( '</photoshop:City>', '</custom:gPsLatitude>', $xmp );
@@ -135,6 +153,21 @@ class MetadataSanitizerTest extends WP_UnitTestCase
 	 */
 	private function jpeg_with_xmp( string $xmp ): ?string
 	{
+		$body = "http://ns.adobe.com/xap/1.0/\0" . $xmp;
+
+		return $this->jpeg_with_segments( "\xff\xe1" . pack( 'n', strlen( $body ) + 2 ) . $body );
+	}
+
+	/**
+	 * Build a JPEG with extra segments after SOI.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $segments Raw APP segments.
+	 * @return string|null
+	 */
+	private function jpeg_with_segments( string $segments ): ?string
+	{
 		if ( ! function_exists( 'imagejpeg' ) ) {
 			return null;
 		}
@@ -153,10 +186,7 @@ class MetadataSanitizerTest extends WP_UnitTestCase
 			return null;
 		}
 
-		$body = "http://ns.adobe.com/xap/1.0/\0" . $xmp;
-		$seg  = "\xff\xe1" . pack( 'n', strlen( $body ) + 2 ) . $body;
-
-		return substr( $jpg, 0, 2 ) . $seg . substr( $jpg, 2 );
+		return substr( $jpg, 0, 2 ) . $segments . substr( $jpg, 2 );
 	}
 
 	/**

@@ -22,6 +22,13 @@ if ( ! defined( 'WPINC' ) ) {
 class Upload_Metadata {
 
 	/**
+	 * Sanitized content fingerprints by privacy mode for the current request.
+	 *
+	 * @var array<string, array<string, true>>
+	 */
+	private $verified_hashes = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.4.0
@@ -46,7 +53,8 @@ class Upload_Metadata {
 			return $file;
 		}
 
-		if ( 'keep' === Sanitizer::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) ) ) {
+		$mode = Sanitizer::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) );
+		if ( 'keep' === $mode ) {
 			return $file;
 		}
 
@@ -55,10 +63,15 @@ class Upload_Metadata {
 			return $file;
 		}
 
-		$result = Sanitizer::sanitize_file( $tmp );
+		$verified_hash = null;
+		$result        = Sanitizer::sanitize_file( $tmp, $mode, $verified_hash );
 		if ( is_wp_error( $result ) ) {
 			$file['error'] = $result->get_error_message();
 			return $file;
+		}
+
+		if ( null !== $verified_hash ) {
+			$this->verified_hashes[ $mode ][ $verified_hash ] = true;
 		}
 
 		$file['size'] = (int) filesize( $tmp );
@@ -115,7 +128,8 @@ class Upload_Metadata {
 			return $upload;
 		}
 
-		if ( 'keep' === Sanitizer::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) ) ) {
+		$mode = Sanitizer::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) );
+		if ( 'keep' === $mode ) {
 			return $upload;
 		}
 
@@ -124,7 +138,14 @@ class Upload_Metadata {
 			return $upload;
 		}
 
-		$result = Sanitizer::sanitize_file( $path );
+		if ( ! empty( $this->verified_hashes[ $mode ] ) ) {
+			$verified_hash = hash_file( 'sha256', $path );
+			if ( false !== $verified_hash && isset( $this->verified_hashes[ $mode ][ $verified_hash ] ) ) {
+				return $upload;
+			}
+		}
+
+		$result = Sanitizer::sanitize_file( $path, $mode );
 		if ( is_wp_error( $result ) ) {
 			wp_delete_file( $path );
 			return array(

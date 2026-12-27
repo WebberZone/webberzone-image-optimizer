@@ -29,7 +29,7 @@ class Sanitizer_Webp {
 	 */
 	public static function sanitize( string $input, string $mode ) {
 		if ( 'RIFF' !== substr( $input, 0, 4 ) || 'WEBP' !== substr( $input, 8, 4 ) ) {
-			return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_webp' );
 		}
 
 		if ( 'keep' === $mode ) {
@@ -38,16 +38,16 @@ class Sanitizer_Webp {
 
 		$length = strlen( $input );
 		if ( $length < 12 ) {
-			return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_webp' );
 		}
 
 		$riff_len = unpack( 'V', substr( $input, 4, 4 ) );
 		if ( ! $riff_len ) {
-			return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_webp' );
 		}
 		$riff_end = 8 + (int) $riff_len[1];
 		if ( $riff_end > $length ) {
-			return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+			return Sanitizer::verification_error( 'wzio_metadata_webp' );
 		}
 
 		$chunks = array();
@@ -57,12 +57,12 @@ class Sanitizer_Webp {
 			$tag  = substr( $input, $offset, 4 );
 			$size = unpack( 'V', substr( $input, $offset + 4, 4 ) );
 			if ( ! $size ) {
-				return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_webp' );
 			}
 
 			$chunk_size = (int) $size[1];
 			if ( $offset + 8 + $chunk_size > $riff_end ) {
-				return new \WP_Error( 'wzio_metadata_webp', __( 'The image was not uploaded because its metadata could not be verified. Re-save it in an image editor or choose Keep metadata in the Original image metadata setting.', 'webberzone-image-optimizer' ) );
+				return Sanitizer::verification_error( 'wzio_metadata_webp' );
 			}
 
 			$pad = $chunk_size % 2;
@@ -86,16 +86,12 @@ class Sanitizer_Webp {
 			$payload = $chunk['payload'];
 
 			if ( 'EXIF' === $tag ) {
-				if ( 'all' === $mode ) {
-					$payload = self::exif_all( $payload );
-					if ( '' === $payload ) {
-						continue;
-					}
-				} else {
-					$payload = self::exif_location( $payload );
-					if ( is_wp_error( $payload ) ) {
-						return $payload;
-					}
+				$payload = Sanitizer_Exif::sanitize_payload( $payload, $mode );
+				if ( is_wp_error( $payload ) ) {
+					return $payload;
+				}
+				if ( '' === $payload && 'all' === $mode ) {
+					continue;
 				}
 				$keep_exif = true;
 			} elseif ( 'XMP ' === $tag ) {
@@ -138,49 +134,5 @@ class Sanitizer_Webp {
 
 		$size = strlen( $output ) - 8;
 		return substr_replace( $output, pack( 'V', $size ), 4, 4 );
-	}
-
-	/**
-	 * EXIF chunk payload for location-only mode.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload Chunk data.
-	 * @return string|\WP_Error
-	 */
-	private static function exif_location( string $payload ) {
-		$tiff = Sanitizer_Exif::tiff_from_exif_payload( $payload );
-		if ( null === $tiff ) {
-			return $payload;
-		}
-
-		$stripped = Sanitizer_Exif::strip_gps( $tiff );
-		if ( is_wp_error( $stripped ) ) {
-			return $stripped;
-		}
-
-		return Sanitizer_Exif::rebuild_exif_payload( $payload, $stripped );
-	}
-
-	/**
-	 * EXIF chunk payload for full-removal mode.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @param string $payload Chunk data.
-	 * @return string
-	 */
-	private static function exif_all( string $payload ): string {
-		$tiff = Sanitizer_Exif::tiff_from_exif_payload( $payload );
-		if ( null === $tiff ) {
-			return '';
-		}
-
-		$mini = Sanitizer_Exif::orientation_only_tiff( $tiff );
-		if ( '' === $mini ) {
-			return '';
-		}
-
-		return Sanitizer_Exif::rebuild_exif_payload( $payload, $mini );
 	}
 }
