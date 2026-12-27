@@ -66,7 +66,7 @@ class Sanitizer_Webp {
 			}
 
 			$pad = $chunk_size % 2;
-			if ( $offset + 8 + $chunk_size + $pad > $riff_end && $offset + 8 + $chunk_size <= $riff_end ) {
+			if ( $offset + 8 + $chunk_size + $pad > $riff_end ) {
 				$pad = 0;
 			}
 
