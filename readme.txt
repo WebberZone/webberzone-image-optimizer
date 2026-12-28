@@ -135,6 +135,9 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 = 1.4.0 =
 
+Release date: 28 December 2026
+Release post: https://webberzone.com/announcements/image-optimizer-v1-4/
+
 **Added**
 
 * Original image metadata setting for removing location or descriptive metadata from new uploads.
