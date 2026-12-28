@@ -3,7 +3,16 @@
 **Added**
 
 * Original image metadata setting for removing location or descriptive metadata from new uploads.
+* Option to compress and resize originals without keeping new backups.
+* Bulk Optimize can preview and remove verified copies from the previous naming convention.
 * Site Health Info reports the original image metadata setting.
+
+**Changed**
+
+* Bulk retry and requeue scans process attachments in batches and resume where they left off.
+* Avoided repeated conversion during uploads by waiting for WordPress to generate image sizes.
+* Bulk Optimize updates queue totals every ten seconds during processing to reduce database queries.
+* Reduced the work needed to rewrite image markup on the front end.
 
 = 1.3.5 =
 
