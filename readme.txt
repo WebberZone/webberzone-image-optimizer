@@ -2,7 +2,7 @@
 Tags: webp, avif, image optimization, compress images, optimize images
 Contributors: webberzone, ajay
 Donate link: https://webberzone.com/go/donate-wz
-Stable tag: 1.3.5
+Stable tag: 1.4.0
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
@@ -78,7 +78,7 @@ The bulk screen works through a database-backed queue one batch at a time. Close
 
 = Will this touch my original images? =
 
-By default, originals are unchanged and modern copies are separate files. The optional Original image metadata setting permanently removes metadata from new uploads. Enable Compress original images to recompress served JPEG/PNG files with backups enabled by default. Restore originals reverses compression and optional resizing when a backup exists. The unscaled upload retained by WordPress is left untouched.
+By default, originals are unchanged and modern copies are separate files. The optional Original image metadata setting permanently removes metadata from new uploads. Enable Compress original images to recompress served JPEG/PNG files with backups enabled by default. Restore originals reverses compression and optional resizing when a backup exists. Compression and resizing leave the unscaled upload retained by WordPress untouched; the optional metadata setting applies to the uploaded file itself.
 
 = What happens if I deactivate the plugin? =
 
@@ -141,6 +141,13 @@ Yes. Because the format choice happens in the browser rather than on the server,
 * Option to compress and resize originals without keeping new backups.
 * Bulk Optimize can preview and remove verified copies from the previous naming convention.
 * Site Health Info reports the original image metadata setting.
+
+**Changed**
+
+* Bulk retry and requeue scans process attachments in batches and resume where they left off.
+* Avoided repeated conversion during uploads by waiting for WordPress to generate image sizes.
+* Bulk Optimize updates queue totals every ten seconds during processing to reduce database queries.
+* Reduced the work needed to rewrite image markup on the front end.
 
 = Earlier versions =
 
