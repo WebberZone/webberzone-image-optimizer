@@ -41,7 +41,7 @@ If any copy needed a lower quality than configured to come out smaller than the 
 
 ## `wp wzio compress`
 
-Compress served JPEG/PNG originals with mandatory backups, then rebuild affected sidecars. This command explicitly enables original compression for the run even when **Compress original images** is off, and can process previously restored attachments again. PNGs still require **Compress PNG originals** and a working local tool. JPEG quality, selected image sizes, exclusions and metadata settings continue to apply.
+Compress served JPEG/PNG originals using the **Keep backups of compressed originals** setting, then rebuild affected sidecars. This command explicitly enables original compression for the run even when **Compress original images** is off, and can process previously restored attachments again. PNGs still require **Compress PNG originals** and a working local tool. JPEG quality, selected image sizes, exclusions and metadata settings continue to apply.
 
 ```bash
 wp wzio compress --ids=123,456 --dry-run

@@ -20,7 +20,7 @@ The screen works through a database-backed queue one batch at a time rather than
 
 Eight cards summarize your library:
 
-- **Original bytes saved**: bytes saved by original compression, compared with the backups.
+- **Original bytes saved**: bytes saved by original compression, compared with the file sizes before compression.
 - **Backups occupy**: disk space used by original backups.
 - **Main images resized**: number of main files resized by original optimization.
 - **Images in the library**: total convertible attachments.
@@ -59,6 +59,13 @@ When images are queued but the background worker has stopped running, the screen
 
 ## Original-file statistics
 
-Original savings compare the first backup with the current source. Sidecar savings compare the compressed source with its smallest modern copy. Backup storage is a separate disk cost, not bandwidth saved.
+Original savings compare the initial file size with the current source. Sidecar savings compare the compressed source with its smallest modern copy. Backup storage is a separate disk cost, not bandwidth saved.
 
 Enable original compression and optional resizing in General settings before starting a run. To include attachments already processed, select **Re-optimize images that are already done**. Restored originals remain excluded from automatic recompression until an explicit per-image Optimize action or `wp wzio compress` is run.
+
+
+## Remove copies from a previous naming convention
+
+After changing **Optimized file naming**, open **Bulk Optimize** and choose **Preview old copies**. Review the file paths and reclaimable space, then choose **Remove verified copies** or **Cancel cleanup**. For larger libraries, use **Preview next batch** to continue. Check any direct links, page caches, and hand-installed server rules that may still use the old URLs before confirming.
+
+Cleanup requires a record from the encoder and a matching file hash. Copies adopted from another optimizer and older copies without a write record are left in place. Files used by the current naming convention or registered in the Media Library are also kept.

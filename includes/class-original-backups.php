@@ -35,6 +35,23 @@ class Original_Backups {
 	}
 
 	/**
+	 * Check whether an attachment has any backup records to restore.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int $id Attachment ID.
+	 * @return bool Whether a backup has been recorded.
+	 */
+	public static function has_backups( int $id ): bool {
+		foreach ( self::get( $id ) as $entry ) {
+			if ( empty( $entry['no_backup'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Persist recovery data and verify the database accepted it.
 	 *
 	 * @param int   $id Attachment ID.
@@ -107,15 +124,20 @@ class Original_Backups {
 	/**
 	 * Acquire an OS lock which is also released on process exit.
 	 *
-	 * @param int $id Attachment ID.
+	 * @param int    $id Attachment ID.
+	 * @param string $destination Sidecar destination when locking by path.
 	 * @return resource|\WP_Error Lock handle or error.
 	 */
-	public static function acquire( int $id ) {
-		$root = self::root();
-		if ( is_wp_error( $root ) ) {
-			return $root;
+	public static function acquire( int $id, string $destination = '' ) {
+		if ( '' === $destination ) {
+			$root = self::root();
+			if ( is_wp_error( $root ) ) {
+				return $root;
+			}
+			$path = $root . '/attachment-' . $id . '.lock';
+		} else {
+			$path = dirname( $destination ) . '/.wzio-sidecar-' . hash( 'sha256', strtolower( wp_basename( $destination ) ) ) . '.lock';
 		}
-		$path = $root . '/attachment-' . $id . '.lock';
 		for ( $attempt = 0; $attempt < 3; $attempt++ ) {
 			if ( is_link( $path ) ) {
 				return new \WP_Error( 'wzio_original_locked', __( 'This attachment cannot be locked safely.', 'webberzone-image-optimizer' ) );
@@ -149,10 +171,11 @@ class Original_Backups {
 	 *
 	 * @param int      $id Attachment ID.
 	 * @param callable $callback Operation.
+	 * @param string   $destination Sidecar destination when locking by path.
 	 * @return mixed Operation result.
 	 */
-	public static function locked( int $id, callable $callback ) {
-		$handle = self::acquire( $id );
+	public static function locked( int $id, callable $callback, string $destination = '' ) {
+		$handle = self::acquire( $id, $destination );
 		if ( is_wp_error( $handle ) ) {
 			return $handle;
 		}
@@ -297,7 +320,9 @@ class Original_Backups {
 			'compressed' => 0,
 		);
 		foreach ( $data as $entry ) {
-			$totals['bytes'] += (int) ( $entry['before'] ?? 0 );
+			if ( empty( $entry['no_backup'] ) ) {
+				$totals['bytes'] += (int) ( $entry['before'] ?? 0 );
+			}
 			if ( 'optimized' === ( $entry['state'] ?? '' ) ) {
 				$totals['saved'] += max( 0, (int) $entry['before'] - (int) $entry['after'] );
 				++$totals['compressed'];

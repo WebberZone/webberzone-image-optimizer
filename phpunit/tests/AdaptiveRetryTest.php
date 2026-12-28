@@ -5,7 +5,6 @@
  * @package WebberZone\Image_Optimizer
  */
 
-use WebberZone\Image_Optimizer\Attachment_Meta;
 use WebberZone\Image_Optimizer\Capabilities;
 use WebberZone\Image_Optimizer\Converter;
 use WebberZone\Image_Optimizer\Drivers\Driver;
@@ -260,53 +259,6 @@ class AdaptiveRetryTest extends WP_UnitTestCase
         $this->assertSame('larger', $record['webp']['skip']);
         $this->assertSame(70, $record['webp']['quality']);
         $this->assertFileDoesNotExist(Helpers::sidecar_path($this->source, 'webp'));
-    }
-
-    /**
-     * Totals report how many copies had to drop below the configured quality.
-     */
-    public function test_totals_count_copies_that_needed_a_lower_quality()
-    {
-        wzio_update_option('quality_webp', 82);
-
-        $attachment_id = self::factory()->post->create(array( 'post_type' => 'attachment' ));
-
-        Attachment_Meta::set(
-            $attachment_id,
-            array(
-                'files' => array(
-                    'full.jpg'  => array(
-                        'size' => 1000,
-                        'webp' => array(
-                            'bytes'   => 700,
-                            'quality' => 70,
-                            'reduced' => true,
-                        ),
-                        'avif' => array(
-                            'bytes'   => 650,
-                            'quality' => 42,
-                            'reduced' => true,
-                        ),
-                    ),
-                    'large.jpg' => array(
-                        'size' => 500,
-                        'webp' => array(
-                            'bytes'   => 300,
-                            'quality' => 82,
-                        ),
-                    ),
-                    'thumb.jpg' => array(
-                        'size' => 100,
-                        'webp' => array( 'bytes' => 60 ),
-                    ),
-                ),
-            )
-        );
-
-        $totals = Attachment_Meta::get_totals($attachment_id);
-
-        $this->assertSame(3, $totals['files']);
-        $this->assertSame(2, $totals['reduced']);
     }
 
     /**

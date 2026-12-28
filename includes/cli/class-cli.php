@@ -481,7 +481,7 @@ class CLI {
 		}
 		$failed = 0;
 		foreach ( $this->original_ids( $assoc_args, true ) as $id ) {
-			if ( ! Original_Backups::get( $id ) ) {
+			if ( ! Original_Backups::has_backups( $id ) ) {
 				continue;
 			}
 			if ( \WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false ) ) {

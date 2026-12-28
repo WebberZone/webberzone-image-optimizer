@@ -1,6 +1,6 @@
 <?php
 /**
- * Reversible original-file optimization.
+ * Original-file optimization.
  *
  * @package WebberZone\Image_Optimizer
  */
@@ -108,9 +108,16 @@ class Original_Optimizer {
 	 *
 	 * @param int    $id Attachment ID.
 	 * @param string $path Served source.
+	 * @param bool   $replaced Whether an interrupted replacement was finalized.
 	 * @return array Original result.
 	 */
-	public static function process_file( int $id, string $path ): array {
+	public static function process_file( int $id, string $path, bool &$replaced = false ): array {
+		$replaced  = false;
+		$recovered = self::recover_pending( $id, $path );
+		if ( $recovered ) {
+			$replaced = ! isset( $recovered['error'] );
+			return $recovered;
+		}
 		if ( ! \wzio_get_option( 'compress_originals', false ) || get_post_meta( $id, '_wzio_originals_restored', true ) ) {
 			return array();
 		}
@@ -131,8 +138,10 @@ class Original_Optimizer {
 			return Attachment_Meta::error_entry( __( 'The original is not a safe local upload.', 'webberzone-image-optimizer' ) );
 		}
 		self::retire_regenerated( $id, array() );
-		$manifest = Original_Backups::get( $id );
-		$previous = $manifest[ $relative ] ?? array();
+		$manifest   = Original_Backups::get( $id );
+		$previous   = $manifest[ $relative ] ?? array();
+		$hash       = (string) hash_file( 'sha256', $path );
+		$has_backup = $previous && empty( $previous['no_backup'] );
 		if ( 'processing' === ( $previous['state'] ?? '' ) ) {
 			$backup = Original_Backups::verified_path( $relative, $previous );
 			if ( is_wp_error( $backup ) ) {
@@ -146,6 +155,7 @@ class Original_Optimizer {
 			foreach ( array( 'output_hash', 'fingerprint', 'after', 'skip', 'error' ) as $key ) {
 				unset( $previous[ $key ] );
 			}
+			$hash                  = (string) hash_file( 'sha256', $path );
 			$previous['state']     = 'backed_up';
 			$manifest[ $relative ] = $previous;
 			if ( ! Original_Backups::save( $id, $manifest ) ) {
@@ -164,7 +174,6 @@ class Original_Optimizer {
 			}
 		}
 
-		$hash = Helpers::file_hash( $path );
 		if ( isset( $previous['output_hash'] ) && $hash !== $previous['output_hash'] && 'backed_up' !== ( $previous['state'] ?? '' ) ) {
 			return Attachment_Meta::error_entry( __( 'The source was changed outside the optimizer. Restore or review its backup before compressing again.', 'webberzone-image-optimizer' ) );
 		}
@@ -172,7 +181,7 @@ class Original_Optimizer {
 			return $previous;
 		}
 		$source = $path;
-		if ( $previous ) {
+		if ( $has_backup ) {
 			$source = Original_Backups::verified_path( $relative, $previous );
 			if ( is_wp_error( $source ) ) {
 				return Attachment_Meta::error_entry( $source->get_error_message() );
@@ -194,10 +203,13 @@ class Original_Optimizer {
 			}
 		}
 		if ( ! $resize && $quality > 0 && $quality <= $args['quality'] ) {
-			return Attachment_Meta::skipped_entry( 'quality', $quality );
+			return ! empty( $previous['no_backup'] ) ? $previous : Attachment_Meta::skipped_entry( 'quality', $quality );
 		}
 		if ( $quality > 0 ) {
 			$args['quality'] = min( $quality, $args['quality'] );
+		}
+		if ( ! $has_backup && ( $previous || ! \wzio_get_option( 'keep_original_backups', true ) ) ) {
+			return self::process_without_backup( $id, $path, $relative, $mime, $args, $fingerprint, $hash, $dims, $previous );
 		}
 		$entry = Original_Backups::ensure( $id, $path );
 		if ( is_wp_error( $entry ) ) {
@@ -245,6 +257,145 @@ class Original_Optimizer {
 		$manifest[ $relative ] = $entry;
 		if ( ! Original_Backups::save( $id, $manifest ) ) {
 			return Attachment_Meta::error_entry( __( 'The optimization result could not be recorded. The recovery backup has been kept.', 'webberzone-image-optimizer' ) );
+		}
+		return $entry;
+	}
+
+	/**
+	 * Check whether this source has an interrupted replacement to reconcile.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $id Attachment ID.
+	 * @param string $path Served source.
+	 * @return bool Whether there is a pending replacement.
+	 */
+	public static function has_pending( int $id, string $path ): bool {
+		$manifest = Original_Backups::get( $id );
+		return $manifest && ! empty( $manifest[ Original_Backups::relative( $path ) ]['pending'] );
+	}
+
+	/**
+	 * Resolve a pending replacement by checking which file is actually on disk.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $id Attachment ID.
+	 * @param string $path Served source.
+	 * @return array Finalized result or error, or an empty array if no replacement happened.
+	 */
+	private static function recover_pending( int $id, string $path ): array {
+		$manifest = Original_Backups::get( $id );
+		if ( ! $manifest ) {
+			return array();
+		}
+		$relative = Original_Backups::relative( $path );
+		$previous = $manifest[ $relative ] ?? array();
+		$pending  = $previous['pending'] ?? array();
+		if ( ! $pending ) {
+			return array();
+		}
+
+		$hash = hash_file( 'sha256', $path );
+		if ( $hash === $pending['entry']['output_hash'] ) {
+			return self::finish_without_backup( $id, $path, $relative, $pending['entry'] );
+		}
+		if ( $hash !== $pending['input_hash'] ) {
+			return Attachment_Meta::error_entry( __( 'The source changed during an interrupted compression without a backup. Review the file before compressing it again.', 'webberzone-image-optimizer' ) );
+		}
+		unset( $previous['pending'] );
+		if ( isset( $previous['output_hash'] ) ) {
+			$manifest[ $relative ] = $previous;
+		} else {
+			unset( $manifest[ $relative ] );
+		}
+		return Original_Backups::save( $id, $manifest )
+			? array()
+			: Attachment_Meta::error_entry( __( 'Interrupted optimization could not be recovered.', 'webberzone-image-optimizer' ) );
+	}
+
+	/**
+	 * Record the validated output before replacing a file without a recovery copy.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $id Attachment ID.
+	 * @param string $path Served file.
+	 * @param string $relative Relative path.
+	 * @param string $mime Source MIME type.
+	 * @param array  $args Encoding options.
+	 * @param string $fingerprint Settings fingerprint.
+	 * @param string $hash Input hash.
+	 * @param array  $dims Input dimensions.
+	 * @param array  $previous Prior result.
+	 * @return array Original result.
+	 */
+	private static function process_without_backup( int $id, string $path, string $relative, string $mime, array $args, string $fingerprint, string $hash, array $dims, array $previous ): array {
+		$bytes    = (int) filesize( $path );
+		$entry    = $previous;
+		$manifest = Original_Backups::get( $id );
+		unset( $entry['error'], $entry['skip'] );
+		$entry += array(
+			'before'    => $bytes,
+			'width'     => $dims[0],
+			'height'    => $dims[1],
+			'no_backup' => true,
+		);
+
+		$args['max_bytes']   = max( 1, (int) ( $bytes * ( 100 - $args['min_saving'] ) / 100 ) );
+		$args['before_move'] = static function ( string $temp ) use ( $id, $path, $relative, $args, $fingerprint, $hash, $previous, $manifest, &$entry ): bool {
+			$new_dims    = wp_getimagesize( $temp );
+			$output_hash = hash_file( 'sha256', $temp );
+			if ( ! $new_dims || false === $output_hash || hash_file( 'sha256', $path ) !== $hash ) {
+				return false;
+			}
+			$entry['state']       = 'optimized';
+			$entry['after']       = (int) filesize( $temp );
+			$entry['quality']     = $args['quality'];
+			$entry['output_hash'] = $output_hash;
+			$entry['fingerprint'] = $fingerprint;
+			$from                 = array( $entry['width'], $entry['height'] );
+			$to                   = array( $new_dims[0], $new_dims[1] );
+			if ( $to !== $from ) {
+				$entry['resized'] = array(
+					'from' => $from,
+					'to'   => $to,
+				);
+			}
+			$manifest[ $relative ]            = $previous + array( 'no_backup' => true );
+			$manifest[ $relative ]['pending'] = array(
+				'input_hash' => $hash,
+				'entry'      => $entry,
+			);
+			return Original_Backups::save( $id, $manifest );
+		};
+
+		$result = ( new Original_Driver() )->convert( $path, $path, 'image/png' === $mime ? 'png' : 'jpeg', $args );
+		if ( is_wp_error( $result ) ) {
+			return 'wzio_encode_larger' === $result->get_error_code()
+				? ( $previous ? $previous : Attachment_Meta::skipped_entry( 'larger' ) )
+				: Attachment_Meta::error_entry( $result->get_error_message() );
+		}
+		return self::finish_without_backup( $id, $path, $relative, $entry );
+	}
+
+	/**
+	 * Finalize a replacement known to match the recorded output.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int    $id Attachment ID.
+	 * @param string $path Served file.
+	 * @param string $relative Relative path.
+	 * @param array  $entry Original result.
+	 * @return array Original result or error.
+	 */
+	private static function finish_without_backup( int $id, string $path, string $relative, array $entry ): array {
+		self::invalidate_sidecars( $id, $path );
+		$manifest              = Original_Backups::get( $id );
+		$manifest[ $relative ] = $entry;
+		if ( ! Original_Backups::save( $id, $manifest ) ) {
+			return Attachment_Meta::error_entry( __( 'The compressed file was saved, but its optimization result could not be recorded.', 'webberzone-image-optimizer' ) );
 		}
 		return $entry;
 	}
@@ -310,7 +461,7 @@ class Original_Optimizer {
 				}
 			}
 			$backup = $base . '/wzio-originals/' . $relative;
-			if ( is_file( $backup ) && ! Helpers::delete_file( $backup ) ) {
+			if ( empty( $entry['no_backup'] ) && is_file( $backup ) && ! Helpers::delete_file( $backup ) ) {
 				continue;
 			}
 			unset( $manifest[ $relative ] );
@@ -423,6 +574,20 @@ class Original_Optimizer {
 		return Original_Backups::locked(
 			$id,
 			static function () use ( $id, $queue ) {
+				if ( ! Original_Backups::has_backups( $id ) ) {
+					return 0;
+				}
+				foreach ( Original_Backups::get( $id ) as $relative => $entry ) {
+					if ( empty( $entry['pending'] ) ) {
+						continue;
+					}
+					$path = Helpers::get_upload_basedir() . '/' . $relative;
+					if ( '' === $relative || Original_Backups::relative( $path ) !== $relative ) {
+						continue;
+					}
+					// A pending unbacked file must not block restoring other sizes.
+					self::recover_pending( $id, $path );
+				}
 				$data = Original_Backups::get( $id );
 				update_post_meta( $id, '_wzio_originals_restored', 1 );
 				if ( ! get_post_meta( $id, '_wzio_originals_restored', true ) ) {
@@ -430,7 +595,9 @@ class Original_Optimizer {
 				}
 				$count = 0;
 				foreach ( $data as $relative => $entry ) {
-
+					if ( ! empty( $entry['no_backup'] ) ) {
+						continue;
+					}
 					$destination = Helpers::get_upload_basedir() . '/' . $relative;
 					if ( '' === $relative || 0 !== validate_file( $relative ) || '/' === $relative[0] || false !== strpos( $relative, '\\' ) || 0 === strpos( $relative, 'wzio-originals/' ) ) {
 						return new \WP_Error( 'wzio_restore_path', __( 'The restore destination is unsafe.', 'webberzone-image-optimizer' ) );
@@ -470,7 +637,9 @@ class Original_Optimizer {
 				}
 				$record = Attachment_Meta::get( $id );
 				foreach ( $record['files'] as &$file ) {
-					unset( $file['original'] );
+					if ( empty( $file['original']['no_backup'] ) ) {
+						unset( $file['original'] );
+					}
 				}
 				unset( $file );
 				Attachment_Meta::set( $id, $record );
@@ -492,9 +661,11 @@ class Original_Optimizer {
 	 * @return bool Whether original settings have changed.
 	 */
 	public static function needs_processing( int $id, array $record, string $path ): bool {
-		return \wzio_get_option( 'compress_originals', false )
-			&& ! get_post_meta( $id, '_wzio_originals_restored', true )
-			&& ( ( $record['original']['settings'] ?? '' ) !== hash( 'sha256', (string) wp_json_encode( self::settings() ) ) || ( is_readable( $path ) && ( $record['original']['source_hash'] ?? '' ) !== Helpers::file_hash( $path ) ) );
+		if ( \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( $id, '_wzio_originals_restored', true )
+			&& ( ( $record['original']['settings'] ?? '' ) !== hash( 'sha256', (string) wp_json_encode( self::settings() ) ) || ( is_readable( $path ) && ( $record['original']['source_hash'] ?? '' ) !== Helpers::file_hash( $path ) ) ) ) {
+			return true;
+		}
+		return self::has_pending( $id, $path );
 	}
 	/**
 	 * Keep oversized legacy thumbnails out of generated responsive candidates.
@@ -560,7 +731,7 @@ class Original_Optimizer {
 			return $path;
 		}
 		$data = Original_Backups::get( $id );
-		if ( ! isset( $data[ $relative ] ) ) {
+		if ( ! isset( $data[ $relative ] ) || ! empty( $data[ $relative ]['no_backup'] ) ) {
 			return $path;
 		}
 		$backup = Original_Backups::verified_path( $relative, $data[ $relative ] );
@@ -581,6 +752,9 @@ class Original_Optimizer {
 			$id,
 			static function () use ( $id ) {
 				foreach ( Original_Backups::get( $id ) as $relative => $entry ) {
+					if ( ! empty( $entry['no_backup'] ) ) {
+						continue;
+					}
 					$path = Original_Backups::verified_path( $relative, $entry );
 					if ( ! is_wp_error( $path ) ) {
 						Helpers::delete_file( $path );

@@ -75,6 +75,7 @@ class Processor {
 	 */
 	public function __construct() {
 		Hook_Registry::add_action( self::CRON_HOOK, array( __CLASS__, 'run_cron' ) );
+		Hook_Registry::add_action( Scanner::REQUEUE_HOOK, array( Scanner::class, 'run_requeue' ), 10, 2 );
 		Hook_Registry::add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedule' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected
 	}
 
@@ -241,11 +242,16 @@ class Processor {
 	 */
 	private static function process_row( $row, array $overrides = array() ): array {
 		$attachment_id = (int) $row->attachment_id;
+		$mode          = (int) ( $row->reencode ?? 0 ) & Queue::MODE_MASK;
 
-		if ( 2 === (int) ( $row->reencode ?? 0 ) ) {
-			$overrides['outdated'] = true;
-		} elseif ( ! empty( $row->reencode ) ) {
+		if ( $mode & Queue::RETRY_MODE ) {
+			$overrides['retry'] = true;
+		}
+
+		if ( $mode & 1 ) {
 			$overrides['force'] = true;
+		} elseif ( $mode & 2 ) {
+			$overrides['outdated'] = true;
 		}
 
 		// The attachment may have been deleted since it was queued.
@@ -443,9 +449,7 @@ class Processor {
 	 * @return int Remaining count.
 	 */
 	public static function get_remaining(): int {
-		$counts = Queue::get_counts();
-
-		return (int) $counts[ Queue::PENDING ] + (int) $counts[ Queue::PROCESSING ];
+		return Queue::count_remaining();
 	}
 
 	/**
@@ -460,7 +464,7 @@ class Processor {
 			return;
 		}
 
-		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
+		if ( ! wp_next_scheduled( self::CRON_HOOK ) && Queue::has_pending() ) {
 			wp_schedule_event( time() + MINUTE_IN_SECONDS, 'wzio_minute', self::CRON_HOOK );
 		}
 	}

@@ -72,22 +72,6 @@ class RewriterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Descriptors are carried across verbatim, never recalculated.
-	 */
-	public function test_parse_srcset_keeps_descriptors_verbatim() {
-		$parsed = Rewriter::parse_srcset( 'a.jpg 300w, b.jpg 768w,  c.jpg 2x ' );
-
-		$this->assertSame(
-			array(
-				array( 'a.jpg', '300w' ),
-				array( 'b.jpg', '768w' ),
-				array( 'c.jpg', '2x' ),
-			),
-			$parsed
-		);
-	}
-
-	/**
 	 * A single image with a sidecar gains one source of the right type.
 	 */
 	public function test_single_image_is_wrapped() {

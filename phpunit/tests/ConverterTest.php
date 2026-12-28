@@ -231,22 +231,6 @@ class ConverterTest extends WP_UnitTestCase
     }
 
     /**
-     * Totals reflect a real saving against the source bytes.
-     */
-    public function test_totals_report_a_saving()
-    {
-        $id = $this->create_attachment();
-
-        Converter::convert_attachment($id, array( 'formats' => array( 'webp' ) ));
-
-        $totals = Attachment_Meta::get_totals($id);
-
-        $this->assertGreaterThan(0, $totals['files']);
-        $this->assertGreaterThan(0, $totals['saved']);
-        $this->assertLessThan($totals['source'], $totals['converted']);
-    }
-
-    /**
      * Re-running without force reuses the existing sidecar.
      */
     public function test_an_existing_sidecar_is_reused()

@@ -8,6 +8,7 @@
 namespace WebberZone\Image_Optimizer;
 
 use WebberZone\Image_Optimizer\Frontend\Server_Rules;
+use WebberZone\Image_Optimizer\Metadata\Sanitizer;
 use WebberZone\Image_Optimizer\Util\Hook_Registry;
 
 if ( ! defined( 'WPINC' ) ) {
@@ -229,6 +230,12 @@ class Site_Health {
 		$fields['naming'] = array(
 			'label' => __( 'Optimized file naming', 'webberzone-image-optimizer' ),
 			'value' => (string) \wzio_get_option( 'sidecar_naming', 'append' ),
+		);
+
+		$fields['original_metadata'] = array(
+			'label' => __( 'Original image metadata', 'webberzone-image-optimizer' ),
+			'value' => Sanitizer::mode_label( (string) \wzio_get_option( 'original_metadata', 'keep' ) ),
+			'debug' => Sanitizer::normalize_mode( \wzio_get_option( 'original_metadata', 'keep' ) ),
 		);
 
 		$settings = array(

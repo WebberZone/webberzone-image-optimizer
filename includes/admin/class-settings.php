@@ -344,12 +344,14 @@ class Settings {
 			'convert_sizes'               => '',
 			'maximum_image_dimension'     => 0,
 			'compress_originals'          => 0,
+			'keep_original_backups'       => 1,
 			'original_jpeg_quality'       => 82,
 			'compress_png_originals'      => 0,
 			'resize_existing_originals'   => 0,
 			'disable_image_scaling'       => 0,
 			'min_saving'                  => 5,
 			'sidecar_naming'              => 'append',
+			'original_metadata'           => 'keep',
 
 			// Quality.
 			'quality_webp'                => 82,
@@ -484,14 +486,33 @@ class Settings {
 					'replace' => esc_html__( 'Replace the extension (photo.webp) — can collide', 'webberzone-image-optimizer' ),
 				),
 			),
+			'original_metadata'       => array(
+				'id'      => 'original_metadata',
+				'name'    => esc_html__( 'Original image metadata', 'webberzone-image-optimizer' ),
+				'desc'    => esc_html__( 'Applies to new uploads only and cannot be undone. The plugin does not keep an unsanitized copy of the file. Remove all personal and descriptive metadata also removes embedded captions, credits and copyright. Supported formats: JPEG, PNG and WebP, up to 50 MB; larger images are rejected while removal is on. GIF, AVIF, HEIC and other formats are uploaded unchanged. JPEG motion-photo and HDR extras after the primary image end are removed in both privacy modes. Camera MakerNotes may still contain private data.', 'webberzone-image-optimizer' ),
+				'type'    => 'radio',
+				'default' => $defaults['original_metadata'],
+				'options' => array(
+					'keep'     => esc_html__( 'Keep metadata', 'webberzone-image-optimizer' ),
+					'location' => esc_html__( 'Remove location data only', 'webberzone-image-optimizer' ),
+					'all'      => esc_html__( 'Remove all personal and descriptive metadata', 'webberzone-image-optimizer' ),
+				),
+			),
 		);
 
 		$settings['compress_originals']     = array(
 			'id'      => 'compress_originals',
 			'name'    => esc_html__( 'Compress original images', 'webberzone-image-optimizer' ),
-			'desc'    => esc_html__( 'Recompress served JPEG files before generating modern copies. Backups are always kept, and Restore originals reverses the changes. The unscaled WordPress original is untouched. Allow space for backups. Avoid enabling this alongside another original-image optimizer.', 'webberzone-image-optimizer' ),
+			'desc'    => esc_html__( 'Recompress served JPEG files before generating modern copies. The unscaled WordPress original is untouched. Avoid enabling this alongside another original-image optimizer.', 'webberzone-image-optimizer' ),
 			'type'    => 'checkbox',
 			'default' => 0,
+		);
+		$settings['keep_original_backups']  = array(
+			'id'      => 'keep_original_backups',
+			'name'    => esc_html__( 'Keep backups of compressed originals', 'webberzone-image-optimizer' ),
+			'desc'    => esc_html__( 'Turn this off to save disk space. Files first compressed or resized without a backup cannot be restored by the plugin, even if you turn backups on again. Existing backups are kept.', 'webberzone-image-optimizer' ),
+			'type'    => 'checkbox',
+			'default' => 1,
 		);
 		$settings['original_jpeg_quality']  = array(
 			'id'      => 'original_jpeg_quality',
@@ -508,7 +529,7 @@ class Settings {
 			'id'       => 'compress_png_originals',
 			'name'     => esc_html__( 'Compress PNG originals', 'webberzone-image-optimizer' ),
 			'desc'     => $capabilities['png']
-				? esc_html__( 'Use an available local PNG tool. oxipng is lossless; pngquant reduces the palette and may change colors. Backups are kept.', 'webberzone-image-optimizer' )
+				? esc_html__( 'Use an available local PNG tool. oxipng is lossless; pngquant reduces the palette and may change colors.', 'webberzone-image-optimizer' )
 				: esc_html__( 'Unavailable: install oxipng (lossless, recommended) or pngquant on the server. PHP must be allowed to run it; see the wzio_png_tool_paths filter for custom locations.', 'webberzone-image-optimizer' ),
 			'type'     => 'checkbox',
 			'default'  => 0,
@@ -522,7 +543,7 @@ class Settings {
 			$settings['resize_existing_originals'] = array(
 				'id'      => 'resize_existing_originals',
 				'name'    => esc_html__( 'Resize existing originals', 'webberzone-image-optimizer' ),
-				'desc'    => esc_html__( 'Apply Maximum image dimension to served main files during optimization. Requires Compress original images and a positive maximum dimension. Backups retain the previous dimensions. Existing thumbnail files and directly embedded thumbnail URLs stay unchanged.', 'webberzone-image-optimizer' ),
+				'desc'    => esc_html__( 'Apply Maximum image dimension to served main files during optimization. Requires Compress original images and a positive maximum dimension. Restoring a backup also restores the previous dimensions. Existing thumbnail files and directly embedded thumbnail URLs stay unchanged.', 'webberzone-image-optimizer' ),
 				'type'    => 'checkbox',
 				'default' => 0,
 			);
@@ -586,7 +607,7 @@ class Settings {
 			'strip_metadata'    => array(
 				'id'      => 'strip_metadata',
 				'name'    => esc_html__( 'Strip metadata', 'webberzone-image-optimizer' ),
-				'desc'    => esc_html__( 'Remove EXIF, GPS and embedded thumbnails from the copies. Color profiles are kept. This also applies to originals when optional original compression is enabled.', 'webberzone-image-optimizer' ),
+				'desc'    => esc_html__( 'Remove EXIF, GPS and embedded thumbnails from the optimized WebP and AVIF copies. Color profiles are kept. This is separate from Original image metadata, which edits new uploads before conversion. Strip metadata also applies when optional original compression re-encodes a served JPEG or PNG.', 'webberzone-image-optimizer' ),
 				'type'    => 'checkbox',
 				'default' => $defaults['strip_metadata'],
 			),
@@ -793,7 +814,7 @@ class Settings {
 	 * @return array Modified settings array.
 	 */
 	public function change_settings_on_save( $settings ) {
-		foreach ( array( 'compress_originals', 'compress_png_originals', 'resize_existing_originals' ) as $key ) {
+		foreach ( array( 'compress_originals', 'keep_original_backups', 'compress_png_originals', 'resize_existing_originals' ) as $key ) {
 			if ( array_key_exists( $key, $settings ) ) {
 				$settings[ $key ] = empty( $settings[ $key ] ) ? 0 : 1;
 			}
@@ -836,7 +857,7 @@ class Settings {
 		foreach ( array( 'lossless_png', 'png_lossy_quality' ) as $key ) {
 			if ( (string) ( $old_value[ $key ] ?? '' ) !== (string) ( $value[ $key ] ?? '' ) ) {
 				Options_API::flush_cache();
-				Scanner::requeue_png_skips();
+				Scanner::requeue_png_skips( true );
 				return;
 			}
 		}
@@ -871,7 +892,7 @@ class Settings {
 				'id'      => 'wzio-settings-general',
 				'title'   => esc_html__( 'General', 'webberzone-image-optimizer' ),
 				'content' =>
-				'<p>' . esc_html__( 'Originals are changed only when original compression is enabled, and a backup is always kept for restore. Each converted copy is written alongside the original with the new extension appended, so photo.jpg gains photo.jpg.webp.', 'webberzone-image-optimizer' ) . '</p>' .
+				'<p>' . esc_html__( 'Originals are changed only by original compression, which keeps a backup by default, or by the Original image metadata setting, which edits new uploads permanently. Each converted copy is written alongside the original with the new extension appended, so photo.jpg gains photo.jpg.webp.', 'webberzone-image-optimizer' ) . '</p>' .
 				'<p>' . esc_html__( 'Turning the plugin off, or deactivating it, immediately returns your site to serving the original files.', 'webberzone-image-optimizer' ) . '</p>',
 			),
 			array(

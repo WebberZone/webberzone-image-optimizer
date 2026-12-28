@@ -148,6 +148,9 @@ class Converter {
 					if ( ! empty( $overrides['originals_explicit'] ) ) {
 						delete_post_meta( $attachment_id, '_wzio_originals_restored' );
 					}
+					if ( ! empty( $overrides['retry'] ) ) {
+						Attachment_Meta::clear_retryable( $attachment_id );
+					}
 					$result = self::convert_attachment_locked( $attachment_id, $overrides, $meta );
 				} finally {
 					$saved = Original_Optimizer::update_metadata( $attachment_id );
@@ -616,9 +619,12 @@ class Converter {
 		if ( isset( $existing['original'] ) ) {
 			$record['original'] = $existing['original'];
 		}
-		if ( empty( $args['outdated'] ) && ! empty( $args['attachment_id'] ) && \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( (int) $args['attachment_id'], '_wzio_originals_restored', true ) && is_readable( $path ) ) {
+		$id = (int) ( $args['attachment_id'] ?? 0 );
+		if ( empty( $args['outdated'] ) && $id && is_readable( $path )
+			&& ( ( \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( $id, '_wzio_originals_restored', true ) ) || Original_Optimizer::has_pending( $id, $path ) ) ) {
 			$before_hash = Helpers::file_hash( $path );
-			$original    = Original_Optimizer::process_file( (int) $args['attachment_id'], $path );
+			$replaced    = false;
+			$original    = Original_Optimizer::process_file( $id, $path, $replaced );
 			$after_hash  = hash_file( 'sha256', $path );
 			if ( $original ) {
 				// An error keeps no settings or source hash, so needs_processing() treats it as unsettled.
@@ -630,7 +636,7 @@ class Converter {
 			} elseif ( isset( $existing['original'] ) ) {
 				$record['original'] = $existing['original'];
 			}
-			if ( $after_hash !== $before_hash ) {
+			if ( $replaced || $after_hash !== $before_hash ) {
 				$args['force'] = true;
 				foreach ( Helpers::get_formats() as $format ) {
 					unset( $existing[ $format ], $record[ $format ] );
@@ -666,6 +672,7 @@ class Converter {
 		$lossless_source = ! empty( $args['lossless'] ) && 'image/png' === $mime;
 		$png_lossy       = max( 0, min( 100, (int) ( $args['png_lossy'] ?? 0 ) ) );
 
+		$naming = (string) \wzio_get_option( 'sidecar_naming', 'append' );
 		foreach ( $args['formats'] as $format ) {
 			// A WebP source gets an AVIF copy only.
 			if ( Helpers::get_mime_type( $format ) === $mime ) {
@@ -673,7 +680,7 @@ class Converter {
 				continue;
 			}
 
-			$destination = Helpers::sidecar_path( $path, $format );
+			$destination = Helpers::sidecar_path( $path, $format, $naming );
 
 			// A misnamed source, such as a JPEG saved as photo.webp, would be overwritten by its own copy.
 			if ( '' === $destination ) {
@@ -779,7 +786,7 @@ class Converter {
 				$driver_args['effort'] = (int) $args['effort_avif'];
 			}
 
-			$result = $driver->convert( $path, $destination, $format, $driver_args );
+			$result = Sidecar_Ownership::convert( $driver, $id, $path, $destination, $format, $naming, $driver_args );
 
 			if ( is_wp_error( $result ) && 'wzio_encode_larger' !== $result->get_error_code() ) {
 				$record[ $format ] = Attachment_Meta::error_entry( $result->get_error_message() );
@@ -798,7 +805,7 @@ class Converter {
 			) {
 				$driver_args['lossless'] = false;
 				$driver_args['quality']  = $png_lossy;
-				$result                  = $driver->convert( $path, $destination, $format, $driver_args );
+				$result                  = Sidecar_Ownership::convert( $driver, $id, $path, $destination, $format, $naming, $driver_args );
 
 				if ( is_wp_error( $result ) && 'wzio_encode_larger' !== $result->get_error_code() ) {
 					$record[ $format ] = Attachment_Meta::error_entry( $result->get_error_message() );
@@ -822,7 +829,7 @@ class Converter {
 
 				if ( $retry_quality < $driver_args['quality'] ) {
 					$driver_args['quality'] = $retry_quality;
-					$result                 = $driver->convert( $path, $destination, $format, $driver_args );
+					$result                 = Sidecar_Ownership::convert( $driver, $id, $path, $destination, $format, $naming, $driver_args );
 
 					if ( is_wp_error( $result ) && 'wzio_encode_larger' !== $result->get_error_code() ) {
 						$record[ $format ] = Attachment_Meta::error_entry( $result->get_error_message() );
@@ -1321,9 +1328,9 @@ class Converter {
 	 */
 	private static function relative_upload_path( string $path ): string {
 		$path = wp_normalize_path( $path );
-		$base = wp_normalize_path( (string) wp_upload_dir()['basedir'] );
+		$base = trailingslashit( wp_normalize_path( Helpers::get_upload_basedir() ) );
 
-		if ( 0 !== strpos( $path, $base ) ) {
+		if ( '/' === $base || 0 !== strpos( $path, $base ) ) {
 			return '';
 		}
 
@@ -1339,11 +1346,11 @@ class Converter {
 	 * @param  int    $attachment_id Attachment that wants the path.
 	 * @return bool
 	 */
-	private static function is_owned_by_other_attachment( string $path, int $attachment_id ): bool {
+	public static function is_owned_by_other_attachment( string $path, int $attachment_id ): bool {
 		$owner = self::attachment_id_for_upload_path( $path );
 
-		if ( $owner > 0 ) {
-			return $owner !== $attachment_id;
+		if ( $owner > 0 && $owner !== $attachment_id ) {
+			return true;
 		}
 
 		$relative = self::relative_upload_path( $path );
@@ -1357,30 +1364,31 @@ class Converter {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$candidates = $wpdb->get_col(
+		$candidates = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->postmeta} f ON f.post_id = m.post_id AND f.meta_key = '_wp_attached_file' WHERE m.meta_key = '_wp_attachment_metadata' AND m.meta_value LIKE %s AND f.meta_value LIKE %s ORDER BY m.post_id DESC LIMIT 50",
+				"SELECT m.post_id, m.meta_key, m.meta_value, f.meta_value AS attached_file FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->postmeta} f ON f.post_id = m.post_id AND f.meta_key = '_wp_attached_file' WHERE m.meta_key IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes') AND m.meta_value LIKE %s AND f.meta_value LIKE %s",
 				'%' . $wpdb->esc_like( '"' . $name . '"' ) . '%',
 				'.' === $dir ? '%' : $wpdb->esc_like( $dir . '/' ) . '%'
 			)
 		);
 
 		foreach ( $candidates as $candidate ) {
-			if ( (int) $candidate === $attachment_id ) {
+			if ( (int) $candidate->post_id === $attachment_id || 0 !== strcasecmp( dirname( $candidate->attached_file ), $dir ) ) {
 				continue;
 			}
 
-			$meta = get_post_meta( (int) $candidate, '_wp_attachment_metadata', true );
-			if ( ! is_array( $meta ) || empty( $meta['file'] ) || dirname( (string) $meta['file'] ) !== $dir ) {
-				continue;
+			$data  = (array) maybe_unserialize( $candidate->meta_value );
+			$names = array();
+			$sizes = $data;
+			if ( '_wp_attachment_metadata' === $candidate->meta_key ) {
+				$names = array( wp_basename( (string) ( $data['file'] ?? '' ) ), (string) ( $data['original_image'] ?? '' ) );
+				$sizes = (array) ( $data['sizes'] ?? array() );
 			}
-
-			$names = array( wp_basename( (string) $meta['file'] ), (string) ( $meta['original_image'] ?? '' ) );
-			foreach ( (array) ( $meta['sizes'] ?? array() ) as $size ) {
+			foreach ( $sizes as $size ) {
 				$names[] = is_array( $size ) ? (string) ( $size['file'] ?? '' ) : '';
 			}
 
-			if ( in_array( $name, $names, true ) ) {
+			if ( in_array( strtolower( $name ), array_map( 'strtolower', $names ), true ) ) {
 				return true;
 			}
 		}

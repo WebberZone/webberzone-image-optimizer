@@ -186,7 +186,7 @@ class Database {
 		self::install();
 
 		if ( $previous && version_compare( (string) $previous, '1.2', '<' ) ) {
-			Scanner::requeue_png_skips();
+			Scanner::requeue_png_skips( true );
 		}
 	}
 

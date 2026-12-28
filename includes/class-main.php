@@ -116,10 +116,11 @@ class Main {
 	 */
 	public function init(): void {
 		$this->attachment_hooks = new Attachment_Hooks();
-		$this->processor        = new Processor();
-		$this->rewriter         = new Frontend\Rewriter();
-		$this->abilities        = new Abilities();
-		$this->site_health      = new Site_Health();
+		new Upload_Metadata();
+		$this->processor   = new Processor();
+		$this->rewriter    = new Frontend\Rewriter();
+		$this->abilities   = new Abilities();
+		$this->site_health = new Site_Health();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'wzio', CLI\CLI::class );

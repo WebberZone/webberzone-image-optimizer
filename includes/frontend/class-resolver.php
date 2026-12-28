@@ -136,12 +136,13 @@ class Resolver {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param string $path Absolute source image path.
+	 * @param string $path   Absolute source image path.
+	 * @param string $naming Naming strategy to invalidate.
 	 * @return void
 	 */
-	public static function invalidate_path( string $path ): void {
+	public static function invalidate_path( string $path, string $naming = '' ): void {
 		foreach ( Helpers::get_formats() as $format ) {
-			$key = $format . ':' . Helpers::sidecar_path( $path, $format );
+			$key = $format . ':' . Helpers::sidecar_path( $path, $format, $naming );
 
 			unset( self::$memo[ $key ] );
 			wp_cache_delete( md5( $key ), self::CACHE_GROUP );

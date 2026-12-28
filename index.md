@@ -96,8 +96,8 @@ permalink: /
       <p>Generated together or separately, with AVIF used wherever your server supports it.</p>
     </div>
     <div class="feature-card">
-      <h3>Originals never touched</h3>
-      <p>Each optimized copy is written alongside the original as a sidecar file. Nothing overwrites, replaces, or re-saves the source.</p>
+      <h3>Originals unchanged by default</h3>
+      <p>Each optimized copy is written alongside the original as a sidecar file. The source changes only if you turn on original compression or metadata removal.</p>
     </div>
     <div class="feature-card">
       <h3>Delivery survives caching</h3>

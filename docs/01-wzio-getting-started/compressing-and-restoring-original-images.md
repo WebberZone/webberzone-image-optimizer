@@ -20,7 +20,7 @@ In **Media → Image Optimizer → General**, enable **Compress original images*
 
 Original compression uses the same selected image sizes and exclusions as sidecar conversion. WordPress's unserved `original_image` file is never compressed. The served `-scaled` file is eligible.
 
-Each file is backed up before its first change. The pipeline then resizes the main file if requested, compresses it and generates sidecars from the resulting source. A replacement must meet **Minimum saving (%)** before it can replace the served file. Repeated runs with the same settings keep the result; changed settings encode from the first backup.
+By default, each file is backed up before its first change. The pipeline then resizes the main file if requested, compresses it and generates sidecars from the resulting source. A replacement must meet **Minimum saving (%)** before it can replace the served file. Repeated runs with the same settings keep the result; changed settings encode from the first backup when available.
 
 Changing settings does not start a library-wide job. Use **Bulk Optimize → Re-optimize images that are already done** or `wp wzio compress` to process existing attachments.
 
@@ -92,7 +92,7 @@ Stored post content is not rewritten. Existing width/height attributes retain th
 
 ## Backups and protection
 
-Backups live in `uploads/wzio-originals/` using the source's relative path. They are mandatory and never replaced by a compressed version. Allow enough disk space for a full copy of every selected source. Bulk Optimize and `wp wzio status` show backup storage separately from original and sidecar savings.
+Backups live in `uploads/wzio-originals/` using the source's relative path. They are enabled by default and are never replaced by a compressed version. Turn off **Keep backups of compressed originals** to save disk space. Files first compressed or resized without a backup cannot be restored by the plugin, even if you turn backups on again. Future changes to those files use the compressed source. Existing backups remain available for restore. Allow enough disk space for a full copy of every selected source. Bulk Optimize and `wp wzio status` show backup storage separately from original and sidecar savings.
 
 The plugin writes an index file plus Apache/LiteSpeed and IIS deny rules. nginx does not read `.htaccess`; add an equivalent rule to the server configuration and reload nginx:
 

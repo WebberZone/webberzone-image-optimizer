@@ -96,12 +96,13 @@ abstract class Driver {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param  string   $destination Final destination path.
-	 * @param  callable $writer      Receives the temporary path, returns bool.
-	 * @param  int      $max_bytes   Reject the encode when it is not below this size. 0 disables the check.
+	 * @param  string    $destination Final destination path.
+	 * @param  callable  $writer      Receives the temporary path, returns bool.
+	 * @param  int       $max_bytes   Reject the encode when it is not below this size. 0 disables the check.
+	 * @param  ?callable $before_move Receives the checked temporary file before replacement.
 	 * @return true|\WP_Error True on success, WP_Error on failure.
 	 */
-	protected function write_atomic( string $destination, callable $writer, int $max_bytes = 0 ) {
+	protected function write_atomic( string $destination, callable $writer, int $max_bytes = 0, ?callable $before_move = null ) {
 		$dir = dirname( $destination );
 
 		if ( ! wp_mkdir_p( $dir ) ) {
@@ -140,6 +141,11 @@ abstract class Driver {
 		if ( $max_bytes > 0 && filesize( $temp ) >= $max_bytes ) {
 			wp_delete_file( $temp );
 			return new \WP_Error( 'wzio_encode_larger', __( 'The converted image was not small enough to keep.', 'webberzone-image-optimizer' ) );
+		}
+
+		if ( null !== $before_move && ! $before_move( $temp ) ) {
+			wp_delete_file( $temp );
+			return new \WP_Error( 'wzio_original_record', __( 'The pending operation could not be recorded. The source was not changed.', 'webberzone-image-optimizer' ) );
 		}
 
      // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename

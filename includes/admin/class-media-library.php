@@ -184,11 +184,12 @@ class Media_Library {
 		$message = isset( $_GET['wzio_message'] ) ? sanitize_key( wp_unslash( $_GET['wzio_message'] ) ) : '';
 
 		$notices = array(
-			'originals_restored' => array( 'success', __( 'Original files and dimensions restored. Modern copies will be rebuilt without recompressing originals.', 'webberzone-image-optimizer' ) ),
-			'optimized'          => array( 'success', __( 'Image optimization completed.', 'webberzone-image-optimizer' ) ),
-			'restored'           => array( 'success', __( 'Optimized copies deleted. The original image is untouched and is being served again.', 'webberzone-image-optimizer' ) ),
-			'failed'             => array( 'error', __( 'That image could not be optimized. Check the Bulk Optimize screen for the reason.', 'webberzone-image-optimizer' ) ),
-			'busy'               => array( 'warning', __( 'Another optimization run is in progress, so this image was left alone. Try again in a moment.', 'webberzone-image-optimizer' ) ),
+			'no_original_backups' => array( 'info', __( 'No original backups are available to restore.', 'webberzone-image-optimizer' ) ),
+			'originals_restored'  => array( 'success', __( 'Backed-up files and their dimensions were restored. Modern copies will be rebuilt without recompressing originals.', 'webberzone-image-optimizer' ) ),
+			'optimized'           => array( 'success', __( 'Image optimization completed.', 'webberzone-image-optimizer' ) ),
+			'restored'            => array( 'success', __( 'Optimized copies deleted. The original image is untouched and is being served again.', 'webberzone-image-optimizer' ) ),
+			'failed'              => array( 'error', __( 'That image could not be optimized. Check the Bulk Optimize screen for the reason.', 'webberzone-image-optimizer' ) ),
+			'busy'                => array( 'warning', __( 'Another optimization run is in progress, so this image was left alone. Try again in a moment.', 'webberzone-image-optimizer' ) ),
 		);
 
 		if ( ! isset( $notices[ $message ] ) ) {
@@ -412,6 +413,12 @@ class Media_Library {
 		$original_totals = Original_Backups::totals( $originals );
 		if ( $original_totals['compressed'] ) {
 			printf( '<span class="wzio-summary-line">%s</span>', esc_html( sprintf( _n( '%d size compressed', '%d sizes compressed', $original_totals['compressed'], 'webberzone-image-optimizer' ), $original_totals['compressed'] ) ) );
+			foreach ( $originals as $entry ) {
+				if ( ! empty( $entry['no_backup'] ) && 'optimized' === ( $entry['state'] ?? '' ) ) {
+					echo '<span class="wzio-summary-line">' . esc_html__( 'Compressed without a backup', 'webberzone-image-optimizer' ) . '</span>';
+					break;
+				}
+			}
 			foreach ( $originals as $entry ) {
 				if ( ! empty( $entry['resized'] ) ) {
 					printf( '<span class="wzio-summary-line">%s</span>', esc_html( implode( '×', $entry['resized']['from'] ) . ' → ' . implode( '×', $entry['resized']['to'] ) ) );
@@ -822,7 +829,7 @@ class Media_Library {
 			);
 		}
 
-		if ( Original_Backups::get( (int) $post->ID ) ) {
+		if ( Original_Backups::has_backups( (int) $post->ID ) ) {
 			$actions['wzio_restore_originals'] = sprintf( '<a href="%s">%s</a>', esc_url( self::get_action_url( 'wzio_restore_originals', (int) $post->ID ) ), esc_html__( 'Restore originals', 'webberzone-image-optimizer' ) );
 		}
 		$record = Attachment_Meta::get( (int) $post->ID );
@@ -871,17 +878,25 @@ class Media_Library {
 		if ( 'wzio_restore_originals' === $doaction ) {
 			check_admin_referer( 'bulk-media' );
 			$failed = false;
+			$count  = 0;
 			foreach ( $post_ids as $post_id ) {
 				$post_id = (int) $post_id;
 				if ( ! current_user_can( 'edit_post', $post_id ) ) {
 					$failed = true;
 					continue;
 				}
-				if ( Original_Backups::get( $post_id ) && is_wp_error( Original_Optimizer::restore( $post_id ) ) ) {
+				if ( ! Original_Backups::has_backups( $post_id ) ) {
+					continue;
+				}
+				$result = Original_Optimizer::restore( $post_id );
+				if ( is_wp_error( $result ) ) {
 					$failed = true;
+				} else {
+					$count += $result;
 				}
 			}
-			return add_query_arg( 'wzio_message', $failed ? 'failed' : 'originals_restored', $redirect_to );
+			$message = $count ? 'originals_restored' : 'no_original_backups';
+			return add_query_arg( 'wzio_message', $failed ? 'failed' : $message, $redirect_to );
 		}
 		if ( 'wzio_restore' !== $doaction ) {
 			return $redirect_to;
@@ -1145,7 +1160,7 @@ class Media_Library {
 		if ( is_wp_error( $result ) ) {
 			wp_die( esc_html( $result->get_error_message() ) );
 		}
-		$this->redirect_back( 'originals_restored' );
+		$this->redirect_back( $result ? 'originals_restored' : 'no_original_backups' );
 	}
 
 	/**
@@ -1172,6 +1187,9 @@ class Media_Library {
 		}
 		if ( ! empty( $entry['resized'] ) ) {
 			$label .= ' (' . implode( '×', $entry['resized']['from'] ) . ' → ' . implode( '×', $entry['resized']['to'] ) . ')';
+		}
+		if ( ! empty( $entry['no_backup'] ) ) {
+			$label .= ' · ' . __( 'No backup', 'webberzone-image-optimizer' );
 		}
 		return $label;
 	}

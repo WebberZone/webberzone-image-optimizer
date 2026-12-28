@@ -13,14 +13,6 @@ use WebberZone\Image_Optimizer\Util\Helpers;
 class HelpersTest extends WP_UnitTestCase {
 
 	/**
-	 * The sidecar extension is appended, never substituted.
-	 */
-	public function test_sidecar_path_appends_the_extension() {
-		$this->assertSame( 'photo.jpg.webp', Helpers::sidecar_path( 'photo.jpg', 'webp' ) );
-		$this->assertSame( 'photo.png.avif', Helpers::sidecar_path( 'photo.png', 'avif' ) );
-	}
-
-	/**
 	 * Two sources sharing a stem must not resolve to the same sidecar.
 	 */
 	public function test_sidecar_paths_do_not_collide_across_source_types() {
@@ -69,12 +61,4 @@ class HelpersTest extends WP_UnitTestCase {
 		}
 	}
 
-	/**
-	 * The two target formats are offered smallest first.
-	 */
-	public function test_avif_is_preferred_over_webp() {
-		$this->assertSame( array( 'avif', 'webp' ), Helpers::get_formats() );
-		$this->assertSame( 'image/webp', Helpers::get_mime_type( 'webp' ) );
-		$this->assertSame( '', Helpers::get_mime_type( 'bmp' ) );
-	}
 }

@@ -9,6 +9,7 @@ namespace WebberZone\Image_Optimizer\Admin;
 
 use WebberZone\Image_Optimizer\Capabilities;
 use WebberZone\Image_Optimizer\Database;
+use WebberZone\Image_Optimizer\Scanner;
 
 if ( ! defined( 'WPINC' ) ) {
 	exit;
@@ -36,10 +37,12 @@ class Activator {
 			foreach ( Database::get_site_ids() as $site_id ) {
 				switch_to_blog( $site_id );
 				self::seed_settings();
+				Scanner::resume_requeues();
 				restore_current_blog();
 			}
 		} else {
 			self::seed_settings();
+			Scanner::resume_requeues();
 		}
 
 		// Probe now so settings can report supported formats.
