@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Review added PHPUnit code before a commit or pull request."""
+"""Review new PHPUnit test methods before a commit or pull request."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -37,6 +38,57 @@ def changes(diff_args):
             yield added, removed, old, path
 
 
+
+# PHP's lexer avoids mistaking comments, strings and unrelated text for tests.
+TEST_METHODS = r"""
+$tokens = token_get_all(stream_get_contents(STDIN));
+$methods = [];
+$prefix = '';
+foreach ($tokens as $i => $token) {
+    if ($token === ';' || $token === '{' || $token === '}') {
+        $prefix = '';
+    }
+    if (is_array($token) && $token[0] === T_FUNCTION) {
+        for ($j = $i + 1; isset($tokens[$j]); ++$j) {
+            $next = $tokens[$j];
+            if (is_array($next) && $next[0] === T_WHITESPACE) continue;
+            if ($next === '&' || (is_array($next) && $next[1] === '&')) continue;
+            if (is_array($next) && $next[0] === T_STRING) {
+                $name = $next[1];
+                if (strncmp($name, 'test', 4) === 0 ||
+                    preg_match('/@test\b/', $prefix) ||
+                    preg_match('/#\[\s*(?:[\\\\\w]+\\\\)?Test\b/', $prefix)) {
+                    $methods[] = strtolower($name);
+                }
+            }
+            break;
+        }
+        $prefix = '';
+    }
+    if (is_array($token) && $token[0] === T_DOC_COMMENT) {
+        $prefix .= $token[1];
+    } elseif (is_array($token) && (defined('T_ATTRIBUTE') && $token[0] === T_ATTRIBUTE)) {
+        $prefix .= $token[1];
+    } elseif ($prefix !== '' && !(is_array($token) && in_array($token[0], [T_COMMENT, T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE]))) {
+        $prefix .= is_array($token) ? $token[1] : $token;
+    }
+}
+echo json_encode($methods, JSON_THROW_ON_ERROR);
+"""
+
+
+def test_methods(revision, path):
+    if not is_test_php(path):
+        return Counter()
+    ref = f'{revision}:{path}'
+    if subprocess.run(['git', 'cat-file', '-e', ref], stderr=subprocess.DEVNULL).returncode:
+        return Counter()
+    data = git('show', ref)
+    result = subprocess.run(['php', '-r', TEST_METHODS], input=data, check=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return Counter(json.loads(result.stdout))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -54,18 +106,29 @@ def main():
         base = git('merge-base', args.base, args.head).decode().strip()
         diff_args = [base, args.head]
 
-    flagged = []
+    before, after = Counter(), Counter()
+    flagged, paths = [], set()
+    old_revision = 'HEAD' if args.staged else base
+    new_revision = '' if args.staged else args.head
     for added, removed, old, path in changes(diff_args):
         name = repr(path) if old == path else f'{old!r} -> {path!r}'
         print(f'PHPUnit: +{added.decode()} -{removed.decode()} {name}')
-        if added == b'-' or added != b'0':
+        paths.update(p for p in (old, path) if is_test_php(p))
+        if added == b'-':
             flagged.append(path)
-    if not flagged:
-        print('PASS: no PHPUnit PHP lines added (deletions and unchanged moves allowed).')
+            continue
+        before.update(test_methods(old_revision, old))
+        after.update(test_methods(new_revision, path))
+
+    new_tests = after - before
+    for name, count in sorted(new_tests.items()):
+        print(f'New PHPUnit test: {name} ({count})')
+    if not flagged and not new_tests:
+        print('PASS: no new PHPUnit test methods (existing tests, cleanup and moves allowed).')
         return 0
 
     patch = git('diff', '--binary', '--full-index', '--no-ext-diff', '--no-textconv',
-                '--no-color', '--find-renames', *diff_args, '--', *TEST_PATHS)
+                '--no-color', '--find-renames', *diff_args, '--', *sorted(paths))
     fingerprint = hashlib.sha256(patch).hexdigest()
     print(f'PHPUnit approval fingerprint: {fingerprint}')
     approved = args.approval == fingerprint
@@ -91,7 +154,7 @@ def main():
         print('PASS: exact PHPUnit change has an explicit approval exception.')
         return 0
 
-    print('BLOCKED: PHPUnit additions or replacements require maintainer approval.')
+    print('BLOCKED: new PHPUnit test methods require maintainer approval.')
     print('Explain the reproduced regression, existing coverage gap, and why this test is needed.')
     print('Local: WZ_PHPUNIT_APPROVAL=<approved fingerprint> git commit ...')
     print('PR: include PHPUnit-justification: ... in the PR description.')
