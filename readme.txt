@@ -135,6 +135,8 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 = 1.4.1 =
 
+Release date: 1 January 2027
+
 **Security**
 
 * Restricted changes to shared Apache rules to network administrators on multisite.
