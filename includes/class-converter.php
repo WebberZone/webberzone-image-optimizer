@@ -284,7 +284,7 @@ class Converter {
 		foreach ( Helpers::get_formats() as $format ) {
 			$sidecar = Helpers::sidecar_path( $path, $format );
 
-			if ( file_exists( $sidecar ) ) {
+			if ( '' !== Original_Backups::relative( $sidecar ) ) {
 				Helpers::delete_file( $sidecar );
 			}
 		}
@@ -586,7 +586,7 @@ class Converter {
 		foreach ( array_keys( $orphans ) as $basename ) {
 			$path        = $dir . '/' . $basename;
 			$file_record = $orphans[ $basename ] ?? array();
-			$source      = is_readable( $path ) ? wp_getimagesize( $path ) : false;
+			$source      = '' !== Original_Backups::relative( $path ) && is_readable( $path ) ? wp_getimagesize( $path ) : false;
 			$width       = is_array( $source ) ? (int) $source[0] : 0;
 			$height      = is_array( $source ) ? (int) $source[1] : 0;
 			foreach ( Helpers::get_formats() as $format ) {
@@ -620,6 +620,16 @@ class Converter {
 			$record['original'] = $existing['original'];
 		}
 		$id = (int) ( $args['attachment_id'] ?? 0 );
+		if ( $id && '' === Original_Backups::relative( $path ) ) {
+			foreach ( $args['formats'] as $format ) {
+				$record[ $format ] = Attachment_Meta::error_entry(
+					__( 'The source is not a safe local upload.', 'webberzone-image-optimizer' )
+				);
+			}
+
+			return $record;
+		}
+
 		if ( empty( $args['outdated'] ) && $id && is_readable( $path )
 			&& ( ( \wzio_get_option( 'compress_originals', false ) && ! get_post_meta( $id, '_wzio_originals_restored', true ) ) || Original_Optimizer::has_pending( $id, $path ) ) ) {
 			$before_hash = Helpers::file_hash( $path );
@@ -683,7 +693,7 @@ class Converter {
 			$destination = Helpers::sidecar_path( $path, $format, $naming );
 
 			// A misnamed source, such as a JPEG saved as photo.webp, would be overwritten by its own copy.
-			if ( '' === $destination ) {
+			if ( '' === $destination || ( $id && '' === Original_Backups::relative( $destination, true ) ) ) {
 				$record[ $format ] = Attachment_Meta::skipped_entry( 'occupied' );
 				continue;
 			}
@@ -1019,7 +1029,7 @@ class Converter {
 
 		$files = array();
 
-		if ( is_string( $main ) && '' !== $main && file_exists( $main ) ) {
+		if ( is_string( $main ) && '' !== Original_Backups::relative( $main ) ) {
 			$files[ wp_basename( $main ) ] = $main;
 		}
 
@@ -1045,7 +1055,7 @@ class Converter {
 				$path     = $dir . '/' . $basename;
 
 				// Several registered sizes can resolve to one file on disk.
-				if ( isset( $files[ $basename ] ) || ! file_exists( $path ) ) {
+				if ( isset( $files[ $basename ] ) || '' === Original_Backups::relative( $path ) ) {
 					continue;
 				}
 
@@ -1080,7 +1090,12 @@ class Converter {
 		 * @param array<string, string> $files         Basename to absolute path.
 		 * @param int                   $attachment_id Attachment ID.
 		 */
-		return (array) apply_filters( 'wzio_attachment_files', $files, $attachment_id );
+		return array_filter(
+			(array) apply_filters( 'wzio_attachment_files', $files, $attachment_id ),
+			static function ( $path ): bool {
+				return is_string( $path ) && '' !== Original_Backups::relative( $path );
+			}
+		);
 	}
 
 	/**
@@ -1240,7 +1255,7 @@ class Converter {
 	 * @return bool
 	 */
 	private static function may_delete_sidecar( string $sidecar, int $attachment_id, array $file_record, string $format, int $width, int $height, ?bool $replace = null ): bool {
-		if ( ! file_exists( $sidecar ) || ! self::is_recorded_copy( $sidecar, $file_record, $format ) ) {
+		if ( '' === Original_Backups::relative( $sidecar ) || ! self::is_recorded_copy( $sidecar, $file_record, $format ) ) {
 			return false;
 		}
 
@@ -1430,14 +1445,14 @@ class Converter {
 		foreach ( $basenames as $basename ) {
 			$file_record = $record['files'][ $basename ] ?? array();
 			$source_path = $files[ $basename ] ?? ( $dir . '/' . $basename );
-			$image_size  = is_readable( $source_path ) ? wp_getimagesize( $source_path ) : false;
+			$image_size  = '' !== Original_Backups::relative( $source_path ) && is_readable( $source_path ) ? wp_getimagesize( $source_path ) : false;
 			$width       = is_array( $image_size ) ? (int) $image_size[0] : 0;
 			$height      = is_array( $image_size ) ? (int) $image_size[1] : 0;
 
 			foreach ( Helpers::get_formats() as $format ) {
 				$sidecar = Helpers::sidecar_path( $dir . '/' . $basename, $format );
 
-				if ( file_exists( $sidecar ) && self::may_delete_sidecar( $sidecar, $attachment_id, $file_record, $format, $width, $height ) && Helpers::delete_file( $sidecar ) ) {
+				if ( self::may_delete_sidecar( $sidecar, $attachment_id, $file_record, $format, $width, $height ) && Helpers::delete_file( $sidecar ) ) {
 					++$deleted;
 				}
 			}

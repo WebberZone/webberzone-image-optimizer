@@ -491,8 +491,9 @@ class Original_Optimizer {
 		$basename = wp_basename( $path );
 		$file     = array_merge( $record['files'][ $basename ] ?? array(), $progress['files'][ $basename ] ?? array() );
 		foreach ( Helpers::get_formats() as $format ) {
-			if ( ! empty( $file[ $format ]['bytes'] ) ) {
-				Helpers::delete_file( Helpers::sidecar_path( $path, $format ) );
+			$sidecar = Helpers::sidecar_path( $path, $format );
+			if ( ! empty( $file[ $format ]['bytes'] ) && '' !== Original_Backups::relative( $sidecar ) ) {
+				Helpers::delete_file( $sidecar );
 			}
 			unset( $record['files'][ $basename ][ $format ] );
 		}
