@@ -2,7 +2,7 @@
 Tags: webp, avif, image optimization, compress images, optimize images
 Contributors: webberzone, ajay
 Donate link: https://webberzone.com/go/donate-wz
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
@@ -165,5 +165,5 @@ For the changelog of earlier versions, please refer to the [releases page on Git
 
 == Upgrade Notice ==
 
-= 1.4.0 =
-Control whether location or descriptive metadata is removed from new JPEG, PNG and WebP uploads. Existing settings and uploads are unchanged.
+= 1.4.1 =
+Limits shared Apache rule changes to multisite network administrators and keeps attachment sidecar operations inside the uploads directory.
