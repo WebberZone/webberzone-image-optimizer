@@ -69,15 +69,30 @@ class Original_Backups {
 	}
 
 	/**
-	 * Resolve a regular upload file without following links outside uploads.
+	 * Resolve a regular upload file or a new file in an existing upload directory.
 	 *
 	 * @param string $path File path.
+	 * @param bool   $allow_missing Whether the file may not yet exist.
 	 * @return string Relative path, or empty when unsafe.
 	 */
-	public static function relative( string $path ): string {
-		$base = realpath( Helpers::get_upload_basedir() );
+	public static function relative( string $path, bool $allow_missing = false ): string {
+		$uploads = Helpers::get_upload_basedir();
+		if ( '' === $uploads || '' === $path || is_link( $path ) ) {
+			return '';
+		}
+
+		$base = realpath( $uploads );
 		$file = realpath( $path );
-		if ( false === $base || false === $file || ! is_file( $file ) || is_link( $path ) ) {
+		if ( false === $file && $allow_missing ) {
+			$parent = realpath( dirname( $path ) );
+			if ( false !== $parent && is_dir( $parent ) ) {
+				$file = trailingslashit( $parent ) . wp_basename( $path );
+			}
+		} elseif ( false !== $file && ! is_file( $file ) ) {
+			return '';
+		}
+
+		if ( false === $base || false === $file ) {
 			return '';
 		}
 		$base = trailingslashit( wp_normalize_path( $base ) );

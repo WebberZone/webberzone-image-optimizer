@@ -115,6 +115,17 @@ class Server_Rules {
 	}
 
 	/**
+	 * Whether the current user can manage the server rules.
+	 *
+	 * @since 1.4.1
+	 *
+	 * @return bool Whether the current user can manage the rules.
+	 */
+	public static function can_manage_apache_rules(): bool {
+		return current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' );
+	}
+
+	/**
 	 * Whether `.htaccess` exists and is writable, or can be created.
 	 *
 	 * @since 1.0.0
@@ -244,6 +255,10 @@ class Server_Rules {
 	 * @return string HTML.
 	 */
 	private static function get_htaccess_controls(): string {
+		if ( ! self::can_manage_apache_rules() ) {
+			return '';
+		}
+
 		if ( ! self::is_htaccess_writable() ) {
 			return '<p class="description">' . esc_html__( 'The .htaccess file is not writable by PHP, so it has to be edited by hand using the block above.', 'webberzone-image-optimizer' ) . '</p>';
 		}

@@ -133,6 +133,13 @@ Yes. Because the format choice happens in the browser rather than on the server,
 
 == Changelog ==
 
+= 1.4.1 =
+
+**Security**
+
+* Restricted changes to shared Apache rules to network administrators on multisite.
+* Limited attachment sidecar processing and cleanup to files in the site's uploads directory.
+
 = 1.4.0 =
 
 Release date: 28 December 2026

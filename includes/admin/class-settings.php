@@ -108,7 +108,7 @@ class Settings {
 	 * @return void
 	 */
 	public function enqueue_htaccess_assets( $hook_suffix ): void {
-		if ( 'media_page_' . $this->menu_slug !== $hook_suffix ) {
+		if ( 'media_page_' . $this->menu_slug !== $hook_suffix || ! Server_Rules::can_manage_apache_rules() ) {
 			return;
 		}
 
@@ -151,7 +151,7 @@ class Settings {
 	public function ajax_install_htaccess(): void {
 		check_ajax_referer( 'wzio_htaccess', 'nonce' );
 
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! Server_Rules::can_manage_apache_rules() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'webberzone-image-optimizer' ) ), 403 );
 		}
 
@@ -172,7 +172,7 @@ class Settings {
 	public function ajax_remove_htaccess(): void {
 		check_ajax_referer( 'wzio_htaccess', 'nonce' );
 
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! Server_Rules::can_manage_apache_rules() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'webberzone-image-optimizer' ) ), 403 );
 		}
 
